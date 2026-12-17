@@ -26,6 +26,27 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   listBatches: () => ipcRenderer.invoke('batches:list'),
   deleteBatch: (batchId) => ipcRenderer.invoke('batches:delete', batchId),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
+  mailerGetState: () => ipcRenderer.invoke('mailer:getState'),
+  mailerSaveAccount: (input) => ipcRenderer.invoke('mailer:saveAccount', input),
+  mailerToggleAccount: (params) => ipcRenderer.invoke('mailer:toggleAccount', params),
+  mailerDeleteAccount: (accountId) => ipcRenderer.invoke('mailer:deleteAccount', accountId),
+  mailerTestAccount: (input) => ipcRenderer.invoke('mailer:testAccount', input),
+  mailerPickAndImportRecipients: (replaceExisting) =>
+    ipcRenderer.invoke('mailer:pickAndImportRecipients', replaceExisting),
+  mailerImportRecipientsFromPath: (params) =>
+    ipcRenderer.invoke('mailer:importRecipientsFromPath', params),
+  mailerExportSampleExcel: () => ipcRenderer.invoke('mailer:exportSampleExcel'),
+  mailerUpsertRecipient: (payload) => ipcRenderer.invoke('mailer:upsertRecipient', payload),
+  mailerDeleteRecipients: (ids) => ipcRenderer.invoke('mailer:deleteRecipients', ids),
+  mailerClearRecipients: () => ipcRenderer.invoke('mailer:clearRecipients'),
+  mailerSaveTemplate: (payload) => ipcRenderer.invoke('mailer:saveTemplate', payload),
+  mailerPreviewEmail: (payload) => ipcRenderer.invoke('mailer:previewEmail', payload),
+  mailerStartSending: (payload) => ipcRenderer.invoke('mailer:startSending', payload),
+  mailerTogglePause: () => ipcRenderer.invoke('mailer:togglePause'),
+  mailerCancelSending: () => ipcRenderer.invoke('mailer:cancelSending'),
+  mailerCheckBouncesNow: () => ipcRenderer.invoke('mailer:checkBouncesNow'),
+  mailerGetSendStatus: () => ipcRenderer.invoke('mailer:getSendStatus'),
+  mailerExportReport: () => ipcRenderer.invoke('mailer:exportReport'),
   getPathForFile: (file: File) => webUtils.getPathForFile(file)
 }
 

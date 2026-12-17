@@ -1,7 +1,7 @@
 {
   "name": "quan-ly-ho-so",
   "productName": "Quan Ly Ho So",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Ứng dụng quản lý hồ sơ khách hàng offline cho Windows",
   "main": "./out/main/index.js",
   "author": "WELLCOM",
@@ -22,11 +22,13 @@
     "@tanstack/react-virtual": "^3.13.6",
     "exceljs": "^4.4.0",
     "lucide-react": "^0.475.0",
+    "nodemailer": "^10.6.7",
     "recharts": "^2.15.1",
     "sql.js": "^1.13.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.10",
     "@types/sql.js": "^1.4.9",

@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron'
 import type { BankColumn, CustomerUpdateField } from '@shared/columns'
+import type { SaveMailAccountInput, SendMode } from '@shared/mailerTypes'
 import type {
   ContractFilter,
   CreateInteractionInput,
@@ -11,12 +12,24 @@ import type { AppDatabase } from '../db/database'
 import { RecordsRepository } from '../db/repository'
 import { exportContractsToExcel } from '../import/exporter'
 import { importExcelBatch, inspectExcelFile } from '../import/importer'
+import { ImapBounceChecker } from '../mailer/bounceChecker'
+import { MailerCoordinator } from '../mailer/mailerService'
+import {
+  exportSampleXlsx,
+  exportSendReportCsv,
+  exportSendReportXlsx
+} from '../mailer/recipientIo'
+import { FileCredentialVault, MailerConfigStore } from '../mailer/store'
 
 export function registerIpcHandlers(
   appDb: AppDatabase,
   getMainWindow: () => BrowserWindow | null
-): void {
+): MailerCoordinator {
   const repo = new RecordsRepository(appDb)
+  const mailerVault = new FileCredentialVault(appDb.userDataDir, safeStorage)
+  const mailerStore = new MailerConfigStore(appDb.userDataDir)
+  const bounceChecker = new ImapBounceChecker(mailerVault)
+  const mailer = new MailerCoordinator(mailerStore, mailerVault, bounceChecker)
 
   ipcMain.handle('dialog:selectExcelFile', async () => {
     const win = getMainWindow()
@@ -185,4 +198,191 @@ export function registerIpcHandlers(
       version: app.getVersion()
     }
   })
+
+  // ------------------------------------------------------------------
+  // Standalone Mailer IPC Channels
+  // ------------------------------------------------------------------
+  ipcMain.handle('mailer:getState', () => mailer.getBootstrapState())
+
+  ipcMain.handle('mailer:saveAccount', (_event, input: SaveMailAccountInput) =>
+    mailer.saveAccount(input)
+  )
+
+  ipcMain.handle(
+    'mailer:toggleAccount',
+    (_event, params: { accountId: string; enabled: boolean }) =>
+      mailer.toggleAccount(params.accountId, params.enabled)
+  )
+
+  ipcMain.handle('mailer:deleteAccount', (_event, accountId: string) =>
+    mailer.deleteAccount(accountId)
+  )
+
+  ipcMain.handle('mailer:testAccount', (_event, input: SaveMailAccountInput) =>
+    mailer.testAccountConnection(input)
+  )
+
+  ipcMain.handle(
+    'mailer:pickAndImportRecipients',
+    async (_event, replaceExisting = true) => {
+      const win = getMainWindow()
+      const options = {
+        title: 'Chọn tệp danh sách người nhận (Excel / CSV)',
+        properties: ['openFile'] as Array<'openFile'>,
+        filters: [{ name: 'Excel & CSV', extensions: ['xlsx', 'csv'] }]
+      }
+      const res = win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
+      if (res.canceled || res.filePaths.length === 0) {
+        return { ok: false, canceled: true }
+      }
+      return mailer.importRecipientsFromPath(res.filePaths[0], replaceExisting)
+    }
+  )
+
+  ipcMain.handle(
+    'mailer:importRecipientsFromPath',
+    async (_event, params: { filePath: string; replaceExisting?: boolean }) => {
+      if (!params?.filePath || !fs.existsSync(params.filePath)) {
+        return { ok: false, error: 'Không tìm thấy tệp đã chọn.' }
+      }
+      return mailer.importRecipientsFromPath(
+        params.filePath,
+        params.replaceExisting ?? true
+      )
+    }
+  )
+
+  ipcMain.handle('mailer:exportSampleExcel', async () => {
+    const win = getMainWindow()
+    const options = {
+      title: 'Lưu tệp Excel danh sách mẫu',
+      defaultPath: 'mau_danh_sach_gui_mail.xlsx',
+      filters: [{ name: 'Bảng tính Excel', extensions: ['xlsx'] }]
+    }
+    const saveRes = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options)
+    if (saveRes.canceled || !saveRes.filePath) {
+      return { ok: false, canceled: true }
+    }
+    try {
+      await exportSampleXlsx(saveRes.filePath)
+      return { ok: true, path: saveRes.filePath }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  ipcMain.handle(
+    'mailer:upsertRecipient',
+    (
+      _event,
+      payload: {
+        id?: string
+        email: string
+        fullName: string
+        contractNumber: string
+        columns: Record<string, string>
+      }
+    ) => mailer.upsertRecipient(payload)
+  )
+
+  ipcMain.handle('mailer:deleteRecipients', (_event, ids: string[]) =>
+    mailer.deleteRecipients(ids ?? [])
+  )
+
+  ipcMain.handle('mailer:clearRecipients', () => mailer.clearRecipients())
+
+  ipcMain.handle(
+    'mailer:saveTemplate',
+    (
+      _event,
+      payload: {
+        subject: string
+        body: string
+        isHtml: boolean
+        allowEmptyFallback: boolean
+      }
+    ) => mailer.saveTemplate(payload)
+  )
+
+  ipcMain.handle(
+    'mailer:previewEmail',
+    (
+      _event,
+      payload: {
+        subject: string
+        body: string
+        isHtml: boolean
+        allowEmptyFallback: boolean
+        index: number
+      }
+    ) => mailer.previewEmail(payload)
+  )
+
+  ipcMain.handle(
+    'mailer:startSending',
+    (
+      _event,
+      payload: {
+        mode: SendMode
+        selectedAccountId: string
+        delayMinSeconds: number
+        delayMaxSeconds: number
+        autoCheckBounce: boolean
+        retryFailedOnly?: boolean
+        template: {
+          subject: string
+          body: string
+          isHtml: boolean
+          allowEmptyFallback: boolean
+        }
+      }
+    ) => mailer.startSending(payload)
+  )
+
+  ipcMain.handle('mailer:togglePause', () => mailer.togglePause())
+
+  ipcMain.handle('mailer:cancelSending', () => mailer.cancelSending())
+
+  ipcMain.handle('mailer:checkBouncesNow', () => mailer.checkBouncesNow())
+
+  ipcMain.handle('mailer:getSendStatus', () => mailer.getSendStatus())
+
+  ipcMain.handle('mailer:exportReport', async () => {
+    const snapshot = mailer.getResultsSnapshot()
+    if (snapshot.length === 0) {
+      return { ok: false, error: 'Chưa có kết quả gửi để xuất báo cáo.' }
+    }
+    const win = getMainWindow()
+    const stamp = new Date().toISOString().slice(0, 10)
+    const options = {
+      title: 'Xuất báo cáo gửi email',
+      defaultPath: `bao-cao-gui-mail-${stamp}.xlsx`,
+      filters: [
+        { name: 'Bảng tính Excel', extensions: ['xlsx'] },
+        { name: 'CSV UTF-8', extensions: ['csv'] }
+      ]
+    }
+    const saveRes = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options)
+    if (saveRes.canceled || !saveRes.filePath) {
+      return { ok: false, canceled: true }
+    }
+    try {
+      if (saveRes.filePath.toLowerCase().endsWith('.csv')) {
+        exportSendReportCsv(saveRes.filePath, snapshot)
+      } else {
+        await exportSendReportXlsx(saveRes.filePath, snapshot)
+      }
+      return { ok: true, path: saveRes.filePath }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  return mailer
 }

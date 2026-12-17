@@ -1,4 +1,5 @@
 import type { BankColumn, BankData, CustomerUpdateField } from './columns'
+import type { MailerApi } from './mailerTypes'
 
 export type ContractStatus = 'dang_xu_ly' | 'khong_con_trong_dot_moi'
 
@@ -175,7 +176,7 @@ export interface ExportResult {
   rowCount?: number
 }
 
-export interface DesktopApi {
+export interface DesktopApi extends MailerApi {
   selectExcelFile: () => Promise<string | null>
   inspectExcelFile: (filePath: string) => Promise<HeaderInspectionResult>
   importExcelFile: (params: {

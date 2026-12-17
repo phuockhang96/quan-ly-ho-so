@@ -2,9 +2,11 @@ import path from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { AppDatabase } from './db/database'
 import { registerIpcHandlers } from './ipc/handlers'
+import type { MailerCoordinator } from './mailer/mailerService'
 
 let mainWindow: BrowserWindow | null = null
 let appDb: AppDatabase | null = null
+let mailerCoordinator: MailerCoordinator | null = null
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -46,7 +48,7 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
   appDb = await AppDatabase.open(app.getPath('userData'))
-  registerIpcHandlers(appDb, () => mainWindow)
+  mailerCoordinator = registerIpcHandlers(appDb, () => mainWindow)
   createWindow()
 
   app.on('activate', () => {
@@ -63,6 +65,10 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  if (mailerCoordinator) {
+    mailerCoordinator.shutdown()
+    mailerCoordinator = null
+  }
   if (appDb) {
     appDb.close()
     appDb = null

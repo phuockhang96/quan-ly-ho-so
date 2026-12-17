@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
-import { Database, FileSpreadsheet, FolderKanban, Layers, Star } from 'lucide-react'
+import { Database, FileSpreadsheet, FolderKanban, Layers, Mail, Star } from 'lucide-react'
 import { BatchesView } from './components/BatchesView'
 import { CustomerDetailPanel } from './components/CustomerDetailPanel'
 import { ImportView } from './components/ImportView'
+import { MailerView } from './components/mailer/MailerView'
 import { RecordsView } from './components/RecordsView'
 
-type NavTab = 'records' | 'potential' | 'import' | 'batches'
+type NavTab = 'records' | 'potential' | 'mailer' | 'import' | 'batches'
 
 const NAV_ITEMS: ReadonlyArray<{
   id: NavTab
@@ -14,6 +15,7 @@ const NAV_ITEMS: ReadonlyArray<{
 }> = [
   { id: 'records', label: 'Hồ sơ', icon: FolderKanban },
   { id: 'potential', label: 'Danh sách tiềm năng', icon: Star },
+  { id: 'mailer', label: 'Gửi Email', icon: Mail },
   { id: 'import', label: 'Nhập dữ liệu', icon: FileSpreadsheet },
   { id: 'batches', label: 'Các đợt', icon: Layers }
 ]
@@ -154,6 +156,8 @@ export function App(): ReactElement {
             onPotentialChanged={bumpDataVersion}
           />
         )}
+
+        {activeTab === 'mailer' && <MailerView />}
 
         {activeTab === 'import' && (
           <ImportView

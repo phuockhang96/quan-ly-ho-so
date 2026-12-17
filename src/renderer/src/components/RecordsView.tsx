@@ -28,6 +28,7 @@ import type {
   SavedFilterRecord
 } from '@shared/types'
 import { formatMoney } from '../lib/format'
+import { CopyButton } from './CopyButton'
 
 interface RecordsViewProps {
   dataVersion: number
@@ -144,22 +145,33 @@ export function RecordsView({
     () => [
       columnHelper.accessor('soHd', {
         header: 'Số HĐ',
-        size: 135,
+        size: 155,
         cell: (info) => (
-          <span className="font-medium text-primary tabular-nums">{info.getValue()}</span>
+          <span className="inline-flex w-full items-center justify-between gap-1">
+            <span className="truncate font-medium text-primary tabular-nums">{info.getValue()}</span>
+            <CopyButton value={info.getValue()} label="Số HĐ" />
+          </span>
         )
       }),
       columnHelper.accessor('tenKh', {
         header: 'Tên khách hàng',
-        size: 190,
+        size: 205,
         cell: (info) => (
-          <span className="truncate font-medium text-foreground">{info.getValue() || '—'}</span>
+          <span className="inline-flex w-full items-center justify-between gap-1">
+            <span className="truncate font-medium text-foreground">{info.getValue() || '—'}</span>
+            <CopyButton value={info.getValue()} label="Tên khách hàng" />
+          </span>
         )
       }),
       columnHelper.accessor('sdtKh', {
         header: 'SĐT KH',
-        size: 120,
-        cell: (info) => <span className="tabular-nums">{info.getValue() || '—'}</span>
+        size: 135,
+        cell: (info) => (
+          <span className="inline-flex w-full items-center justify-between gap-1">
+            <span className="truncate tabular-nums">{info.getValue() || '—'}</span>
+            <CopyButton value={info.getValue()} label="SĐT KH" />
+          </span>
+        )
       }),
       columnHelper.accessor('tongNo', {
         header: 'Tổng nợ',
@@ -752,6 +764,7 @@ export function RecordsView({
                         tabIndex={0}
                         onClick={() => onSelectContract(row.original.soHd)}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault()
                             onSelectContract(row.original.soHd)

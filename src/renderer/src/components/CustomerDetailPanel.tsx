@@ -3,15 +3,14 @@ import {
   Activity,
   Building2,
   ClipboardEdit,
-  Eye,
-  EyeOff,
   FileText,
   History,
   MessageSquareText,
   X
 } from 'lucide-react'
 import type { CustomerDetailPayload } from '@shared/types'
-import { formatDateVn, formatMoney, maskSensitiveValue } from '../lib/format'
+import { formatDateVn, formatMoney } from '../lib/format'
+import { CopyButton } from './CopyButton'
 import { BankDataTab } from './detail/BankDataTab'
 import { HistoryTab } from './detail/HistoryTab'
 import { InteractionsTab } from './detail/InteractionsTab'
@@ -43,7 +42,6 @@ export function CustomerDetailPanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<DetailTab>('bank')
-  const [showHeaderCccd, setShowHeaderCccd] = useState(false)
 
   const loadDetail = useCallback(async () => {
     setLoading(true)
@@ -59,7 +57,6 @@ export function CustomerDetailPanel({
   }, [soHd])
 
   useEffect(() => {
-    setShowHeaderCccd(false)
     void loadDetail()
   }, [loadDetail])
 
@@ -78,8 +75,16 @@ export function CustomerDetailPanel({
                 <h2 className="truncate font-heading text-lg font-semibold text-foreground">
                   {detail.customer.name || detail.activeContract.soHd}
                 </h2>
-                <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">
+                <CopyButton
+                  value={detail.customer.name}
+                  label="Tên khách hàng"
+                />
+                <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">
                   {detail.activeContract.soHd}
+                  <CopyButton
+                    value={detail.activeContract.soHd}
+                    label="Số hợp đồng"
+                  />
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -98,42 +103,33 @@ export function CustomerDetailPanel({
                 <span className="inline-flex items-center gap-1">
                   CCCD:{' '}
                   <strong className="font-medium text-foreground tabular-nums">
-                    {showHeaderCccd
-                      ? detail.customer.cccd || '—'
-                      : maskSensitiveValue(detail.customer.cccd)}
+                    {detail.customer.cccd || '—'}
                   </strong>
-                  {detail.customer.cccd && (
-                    <button
-                      type="button"
-                      aria-label={showHeaderCccd ? 'Ẩn CCCD' : 'Hiện CCCD'}
-                      onClick={() => setShowHeaderCccd((v) => !v)}
-                      className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      {showHeaderCccd ? (
-                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                  )}
+                  <CopyButton value={detail.customer.cccd} label="CCCD" />
                 </span>
-                <span>
+                <span className="inline-flex items-center gap-1">
                   Ngày sinh:{' '}
                   <strong className="font-medium text-foreground tabular-nums">
                     {formatDateVn(detail.customer.dob)}
                   </strong>
+                  <CopyButton
+                    value={detail.customer.dob ? formatDateVn(detail.customer.dob) : null}
+                    label="Ngày sinh"
+                  />
                 </span>
-                <span>
+                <span className="inline-flex items-center gap-1">
                   Tổng nợ:{' '}
                   <strong className="font-semibold text-foreground tabular-nums">
                     {formatMoney(detail.activeContract.tongNo)}
                   </strong>
+                  <CopyButton value={detail.activeContract.tongNo} label="Tổng nợ" />
                 </span>
-                <span>
+                <span className="inline-flex items-center gap-1">
                   DPD:{' '}
                   <strong className="font-semibold text-foreground tabular-nums">
                     {detail.activeContract.dpd ?? '—'}
                   </strong>
+                  <CopyButton value={detail.activeContract.dpd} label="DPD" />
                 </span>
               </div>
             </>

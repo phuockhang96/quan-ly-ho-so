@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactElement } from 'react'
 import { Edit2, Plus, Trash2, X } from 'lucide-react'
 import type { InteractionRecord } from '@shared/types'
 import { formatDateVn, formatMoney } from '../../lib/format'
+import { CopyButton } from '../CopyButton'
 
 interface InteractionsTabProps {
   soHd: string
@@ -266,6 +267,11 @@ export function InteractionsTab({
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
+                    <CopyButton
+                      value={`${formatDateVn(item.date)} | ${item.channel} | ${item.resultCode}${item.content ? ` | ${item.content}` : ''}`}
+                      label="nhật ký tác động"
+                      showText
+                    />
                     <button
                       type="button"
                       aria-label="Chỉnh sửa nhật ký"

@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { Eye, EyeOff, ShieldAlert } from 'lucide-react'
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import {
   BANK_FIELD_GROUPS,
   DATE_COLUMNS,
@@ -10,6 +10,7 @@ import {
   type BankData
 } from '@shared/columns'
 import { formatDateVn, formatMoney, maskSensitiveValue } from '../../lib/format'
+import { CopyButton } from '../CopyButton'
 
 interface BankDataTabProps {
   bankData: BankData
@@ -23,21 +24,35 @@ function formatFieldDisplay(column: BankColumn, value: string | number | null | 
 }
 
 export function BankDataTab({ bankData }: BankDataTabProps): ReactElement {
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
-
-  const toggleReveal = (col: BankColumn): void => {
-    setRevealed((prev) => ({ ...prev, [col]: !prev[col] }))
-  }
+  const [maskSensitive, setMaskSensitive] = useState(false)
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground">
-        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-        <p>
-          Dữ liệu ngân hàng ở chế độ <strong>chỉ xem</strong>. Các trường nhạy cảm (CCCD, mã BHYT,
-          LINK FACE, thông tin tham chiếu) được che mặc định; nhấn biểu tượng con mắt để xem từng
-          trường. Trường LINK FACE chỉ hiển thị dạng chữ thuần.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground">
+        <div className="flex items-start gap-2">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <p>
+            Dữ liệu ngân hàng ở chế độ <strong>chỉ xem</strong> và hiển thị đầy đủ mặc định. Nhấn nút{' '}
+            <strong>Copy</strong> ở từng ô để sao chép nhanh giá trị. Trường LINK FACE chỉ hiển thị dạng chữ thuần.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMaskSensitive((v) => !v)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
+        >
+          {maskSensitive ? (
+            <>
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Hiện toàn bộ</span>
+            </>
+          ) : (
+            <>
+              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Tạm che nhạy cảm</span>
+            </>
+          )}
+        </button>
       </div>
 
       {BANK_FIELD_GROUPS.map((group) => (
@@ -51,14 +66,22 @@ export function BankDataTab({ bankData }: BankDataTabProps): ReactElement {
               const hasValue =
                 rawVal !== null && rawVal !== undefined && String(rawVal).trim() !== ''
               const isSensitive = SENSITIVE_COLUMNS.has(col)
-              const isRevealed = Boolean(revealed[col])
+              const isMasked = isSensitive && maskSensitive
               const isPlainTextOnly = PLAIN_TEXT_ONLY_COLUMNS.has(col)
 
+              const formatted = formatFieldDisplay(col, rawVal)
               const displayValue = !hasValue
                 ? '—'
-                : isSensitive && !isRevealed
+                : isMasked
                   ? maskSensitiveValue(rawVal)
-                  : formatFieldDisplay(col, rawVal)
+                  : formatted
+
+              // Copy raw string for IDs/phones/money numbers or formatted date for dates
+              const copyTarget = !hasValue
+                ? null
+                : DATE_COLUMNS.has(col)
+                  ? formatted
+                  : String(rawVal)
 
               return (
                 <div
@@ -67,26 +90,7 @@ export function BankDataTab({ bankData }: BankDataTabProps): ReactElement {
                 >
                   <dt className="flex items-center justify-between gap-2 text-[11px] font-medium text-muted-foreground">
                     <span>{col}</span>
-                    {isSensitive && hasValue && (
-                      <button
-                        type="button"
-                        aria-label={isRevealed ? `Ẩn ${col}` : `Hiện ${col}`}
-                        onClick={() => toggleReveal(col)}
-                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-muted"
-                      >
-                        {isRevealed ? (
-                          <>
-                            <EyeOff className="h-3 w-3" aria-hidden="true" />
-                            <span>Ẩn</span>
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="h-3 w-3" aria-hidden="true" />
-                            <span>Hiện</span>
-                          </>
-                        )}
-                      </button>
-                    )}
+                    {hasValue && <CopyButton value={copyTarget} label={col} showText />}
                   </dt>
                   <dd
                     className={`mt-1 text-xs font-medium text-foreground tabular-nums ${

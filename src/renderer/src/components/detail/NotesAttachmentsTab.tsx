@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactElement } from 'react'
 import { ExternalLink, Paperclip, Plus, Trash2 } from 'lucide-react'
 import type { AttachmentRecord, NoteRecord } from '@shared/types'
 import { formatDateVn } from '../../lib/format'
+import { CopyButton } from '../CopyButton'
 
 interface NotesAttachmentsTabProps {
   customerId: number
@@ -133,14 +134,17 @@ export function NotesAttachmentsTab({
                   </p>
                   <p className="mt-1 whitespace-pre-wrap text-foreground">{n.content}</p>
                 </div>
-                <button
-                  type="button"
-                  aria-label="Xóa ghi chú"
-                  onClick={() => void handleDeleteNote(n.id)}
-                  className="rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-destructive"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <CopyButton value={n.content} label="ghi chú" showText />
+                  <button
+                    type="button"
+                    aria-label="Xóa ghi chú"
+                    onClick={() => void handleDeleteNote(n.id)}
+                    className="rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-destructive"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

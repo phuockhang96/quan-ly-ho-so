@@ -7,6 +7,7 @@ import {
 } from '@shared/columns'
 import type { CustomerUpdateRecord } from '@shared/types'
 import { formatDateVn } from '../../lib/format'
+import { CopyButton } from '../CopyButton'
 
 interface UpdatesTabProps {
   customerId: number
@@ -94,9 +95,12 @@ export function UpdatesTab({ customerId, updates, onUpdated }: UpdatesTabProps):
 
               {latest && (
                 <div className="mt-2 rounded-md border border-border/70 bg-background px-3 py-2 text-xs">
-                  <span className="text-[11px] text-muted-foreground">
-                    Giá trị hiện tại ({formatDateVn(latest.createdAt)}):
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-muted-foreground">
+                      Giá trị hiện tại ({formatDateVn(latest.createdAt)}):
+                    </span>
+                    <CopyButton value={latest.value} label={meta.label} showText />
+                  </div>
                   <p className="mt-0.5 whitespace-pre-wrap font-medium text-foreground">
                     {latest.value}
                   </p>
@@ -166,9 +170,16 @@ export function UpdatesTab({ customerId, updates, onUpdated }: UpdatesTabProps):
                   <span className="font-semibold text-foreground">
                     {CUSTOMER_UPDATE_FIELD_META[u.field].label}
                   </span>
-                  <span className="text-[11px] text-muted-foreground tabular-nums">
-                    {formatDateVn(u.createdAt)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <CopyButton
+                      value={u.value}
+                      label={CUSTOMER_UPDATE_FIELD_META[u.field].label}
+                      showText
+                    />
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      {formatDateVn(u.createdAt)}
+                    </span>
+                  </div>
                 </div>
                 <p className="mt-1 whitespace-pre-wrap text-foreground">{u.value}</p>
               </li>

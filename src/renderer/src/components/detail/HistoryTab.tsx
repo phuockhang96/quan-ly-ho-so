@@ -19,6 +19,7 @@ import {
 } from '@shared/columns'
 import type { ContractSnapshotRecord } from '@shared/types'
 import { formatDateVn, formatMoney, maskSensitiveValue } from '../../lib/format'
+import { CopyButton } from '../CopyButton'
 
 interface HistoryTabProps {
   snapshots: ContractSnapshotRecord[]
@@ -47,7 +48,7 @@ function formatDiffVal(
 }
 
 export function HistoryTab({ snapshots }: HistoryTabProps): ReactElement {
-  const [revealSensitive, setRevealSensitive] = useState(false)
+  const [revealSensitive, setRevealSensitive] = useState(true)
 
   const chartData = useMemo(
     () =>
@@ -192,10 +193,16 @@ export function HistoryTab({ snapshots }: HistoryTabProps): ReactElement {
                     </td>
                     <td className="px-3 py-2 font-medium text-foreground">{d.column}</td>
                     <td className="px-3 py-2 text-muted-foreground tabular-nums overflow-wrap-anywhere">
-                      {formatDiffVal(d.column, d.oldValue, revealSensitive)}
+                      <span className="inline-flex items-center gap-1">
+                        <span>{formatDiffVal(d.column, d.oldValue, revealSensitive)}</span>
+                        <CopyButton value={d.oldValue} label={`${d.column} cũ`} />
+                      </span>
                     </td>
                     <td className="px-3 py-2 font-medium text-primary tabular-nums overflow-wrap-anywhere">
-                      {formatDiffVal(d.column, d.newValue, revealSensitive)}
+                      <span className="inline-flex items-center gap-1">
+                        <span>{formatDiffVal(d.column, d.newValue, revealSensitive)}</span>
+                        <CopyButton value={d.newValue} label={`${d.column} mới`} />
+                      </span>
                     </td>
                   </tr>
                 ))}

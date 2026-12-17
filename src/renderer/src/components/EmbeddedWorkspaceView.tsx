@@ -133,10 +133,12 @@ export function EmbeddedWorkspaceView({
   }
 
   const goHome = (): void => {
+    setError(null)
     setUrl(initialUrl)
     setState((current) => ({ ...current, loading: true }))
     void window.api.navigateWorkspace(workspaceId, initialUrl).catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : `Không mở được ${title}.`)
+      setState((current) => ({ ...current, loading: false }))
     })
   }
 

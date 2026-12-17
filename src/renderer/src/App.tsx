@@ -39,7 +39,7 @@ export function App(): ReactElement {
   const [selectedSoHd, setSelectedSoHd] = useState<string | null>(null)
   const [dataVersion, setDataVersion] = useState(0)
   const [potentialCount, setPotentialCount] = useState(0)
-  const [appVersion, setAppVersion] = useState('1.2.2')
+  const [appVersion, setAppVersion] = useState('1.2.3')
 
   const bumpDataVersion = useCallback(() => {
     setDataVersion((v) => v + 1)
@@ -91,7 +91,7 @@ export function App(): ReactElement {
             <h1 className="truncate font-heading text-base font-semibold leading-tight text-foreground">
               Quản Lý Hồ Sơ
             </h1>
-            <p className="truncate text-xs text-muted-foreground">Hồ sơ cục bộ • Zalo CRM</p>
+            <p className="truncate text-xs text-muted-foreground">Hồ sơ cục bộ • CRM &amp; Tra cứu</p>
           </div>
         </div>
 

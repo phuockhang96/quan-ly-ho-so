@@ -10,26 +10,18 @@ import type {
   ZaloWorkspaceBounds
 } from '@shared/types'
 
+import {
+  WORKSPACE_CONFIGS,
+  assertEmbeddedWorkspaceId,
+  assertZaloExtensionTool,
+  isAllowedWorkspaceUrl,
+  normalizeWorkspaceBounds,
+  normalizeWorkspaceTargetUrl,
+  shouldOpenAsPopup
+} from './workspacePolicy'
+
 const ZCHAT_EXTENSION_VERSION = '17.7.66'
 const ZCHAT_EXTENSION_ARCHIVE = `zchat-extension-${ZCHAT_EXTENSION_VERSION}.zip`
-
-const WORKSPACES: Record<EmbeddedWorkspaceId, { initialUrl: string; partition: string; title: string }> = {
-  zalo: {
-    initialUrl: 'https://chat.zalo.me',
-    partition: 'persist:zchat-crm',
-    title: 'Zalo CRM'
-  },
-  facebook: {
-    initialUrl: 'https://www.facebook.com',
-    partition: 'persist:facebook-workspace',
-    title: 'Facebook'
-  },
-  masothue: {
-    initialUrl: 'https://masothue.com',
-    partition: 'persist:masothue-workspace',
-    title: 'Mã số thuế'
-  }
-}
 
 interface WorkspaceEntry {
   view: WebContentsView
@@ -49,73 +41,81 @@ export class EmbeddedWorkspaceManager {
     parent: BrowserWindow,
     bounds: ZaloWorkspaceBounds
   ): Promise<void> {
-    this.activeWorkspaceId = workspaceId
+    const validId = assertEmbeddedWorkspaceId(workspaceId)
+    const normalizedBounds = normalizeWorkspaceBounds(bounds)
+    this.activeWorkspaceId = validId
     if (this.parentWindow !== parent) {
       this.disposeViews()
       this.parentWindow = parent
     }
     if (parent.isDestroyed()) throw new Error('Cửa sổ chính đã đóng.')
     for (const [otherId, otherEntry] of this.entries) {
-      if (otherId !== workspaceId) otherEntry.view.setVisible(false)
+      if (otherId !== validId) otherEntry.view.setVisible(false)
     }
 
-    if (workspaceId === 'zalo') await this.ensureExtensionLoaded()
-    if (this.activeWorkspaceId !== workspaceId || parent.isDestroyed()) return
+    if (validId === 'zalo') await this.ensureExtensionLoaded()
+    if (this.activeWorkspaceId !== validId || parent.isDestroyed()) return
 
-    const { entry, created } = this.getOrCreateEntry(workspaceId)
+    const { entry, created } = this.getOrCreateEntry(validId)
     for (const [otherId, otherEntry] of this.entries) {
-      if (otherId !== workspaceId) otherEntry.view.setVisible(false)
+      if (otherId !== validId) otherEntry.view.setVisible(false)
     }
-    entry.view.setBounds(this.normalizeBounds(bounds))
+    entry.view.setBounds(normalizedBounds)
     entry.view.setVisible(true)
-    if (created) void this.loadTarget(workspaceId, entry, WORKSPACES[workspaceId].initialUrl)
+    if (created) void this.loadTarget(validId, entry, WORKSPACE_CONFIGS[validId].initialUrl)
   }
 
   public resize(workspaceId: EmbeddedWorkspaceId, bounds: ZaloWorkspaceBounds): void {
-    const entry = this.entries.get(workspaceId)
+    const validId = assertEmbeddedWorkspaceId(workspaceId)
+    const normalizedBounds = normalizeWorkspaceBounds(bounds)
+    const entry = this.entries.get(validId)
     if (!entry || entry.view.webContents.isDestroyed()) return
-    entry.view.setBounds(this.normalizeBounds(bounds))
+    entry.view.setBounds(normalizedBounds)
   }
 
   public hide(workspaceId: EmbeddedWorkspaceId): void {
-    if (this.activeWorkspaceId !== workspaceId) return
+    const validId = assertEmbeddedWorkspaceId(workspaceId)
+    if (this.activeWorkspaceId !== validId) return
     this.activeWorkspaceId = null
-    this.entries.get(workspaceId)?.view.setVisible(false)
+    this.entries.get(validId)?.view.setVisible(false)
   }
 
   public async navigate(workspaceId: EmbeddedWorkspaceId, target: string): Promise<void> {
-    const targetUrl = this.normalizeTargetUrl(target)
-    if (workspaceId === 'zalo') await this.ensureExtensionLoaded()
-    const { entry } = this.getOrCreateEntry(workspaceId)
-    await this.loadTarget(workspaceId, entry, targetUrl)
+    const validId = assertEmbeddedWorkspaceId(workspaceId)
+    const targetUrl = normalizeWorkspaceTargetUrl(validId, target)
+    if (validId === 'zalo') await this.ensureExtensionLoaded()
+    const { entry } = this.getOrCreateEntry(validId)
+    await this.loadTarget(validId, entry, targetUrl)
   }
 
   public async openExtensionTool(tool: ZaloExtensionTool): Promise<OpenZaloWorkspaceResult> {
+    const validTool = assertZaloExtensionTool(tool)
     const extension = await this.ensureExtensionLoaded()
     const pages: Record<ZaloExtensionTool, string> = {
       dashboard: 'page/popup.html',
       settings: 'page/options.html',
       analytics: 'page/analytics_dashboard.html'
     }
-    const page = pages[tool]
-    if (!page) throw new Error('Không tìm thấy công cụ ZChat CRM đã chọn.')
     const { entry } = this.getOrCreateEntry('zalo')
-    await this.loadTarget('zalo', entry, `chrome-extension://${extension.id}/${page}`)
+    await this.loadTarget('zalo', entry, `chrome-extension://${extension.id}/${pages[validTool]}`)
     return { opened: true, extensionVersion: ZCHAT_EXTENSION_VERSION }
   }
 
   public goBack(workspaceId: EmbeddedWorkspaceId): void {
-    const contents = this.entries.get(workspaceId)?.view.webContents
+    const validId = assertEmbeddedWorkspaceId(workspaceId)
+    const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed() && contents.canGoBack()) contents.goBack()
   }
 
   public goForward(workspaceId: EmbeddedWorkspaceId): void {
-    const contents = this.entries.get(workspaceId)?.view.webContents
+    const validId = assertEmbeddedWorkspaceId(workspaceId)
+    const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed() && contents.canGoForward()) contents.goForward()
   }
 
   public reload(workspaceId: EmbeddedWorkspaceId): void {
-    const contents = this.entries.get(workspaceId)?.view.webContents
+    const validId = assertEmbeddedWorkspaceId(workspaceId)
+    const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed()) contents.reload()
   }
 
@@ -141,11 +141,17 @@ export class EmbeddedWorkspaceManager {
       }
     })
     parent.contentView.addChildView(view)
-    const entry: WorkspaceEntry = { view, target: WORKSPACES[workspaceId].initialUrl }
+    const entry: WorkspaceEntry = { view, target: WORKSPACE_CONFIGS[workspaceId].initialUrl }
     this.entries.set(workspaceId, entry)
 
     const contents = view.webContents
     const publish = (): void => this.publishState(workspaceId, entry)
+    const isUrlAllowed = (url: string, allowAuthHosts = true): boolean =>
+      isAllowedWorkspaceUrl(workspaceId, url, {
+        allowAuthHosts,
+        loadedExtensionId: this.extension?.id ?? null
+      })
+
     contents.on('did-start-loading', () => {
       entry.error = undefined
       publish()
@@ -160,19 +166,47 @@ export class EmbeddedWorkspaceManager {
       publish()
     })
     contents.on('will-navigate', (event, url) => {
-      if (!this.isAllowedUrl(workspaceId, url)) event.preventDefault()
+      if (!isUrlAllowed(url)) event.preventDefault()
     })
     contents.on('will-redirect', (event, url) => {
-      if (!this.isAllowedUrl(workspaceId, url)) event.preventDefault()
+      if (!isUrlAllowed(url)) event.preventDefault()
     })
     contents.on('will-attach-webview', (event) => event.preventDefault())
-    contents.setWindowOpenHandler(({ url }) => {
-      if (this.isAllowedUrl(workspaceId, url)) {
+    contents.setWindowOpenHandler(({ url, features }) => {
+      if (shouldOpenAsPopup(workspaceId, url, features, this.extension?.id ?? null)) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            parent: this.parentWindow && !this.parentWindow.isDestroyed() ? this.parentWindow : undefined,
+            width: 520,
+            height: 720,
+            autoHideMenuBar: true,
+            webPreferences: {
+              session: this.getWorkspaceSession(workspaceId),
+              contextIsolation: true,
+              nodeIntegration: false,
+              sandbox: true
+            }
+          }
+        }
+      }
+      if (isUrlAllowed(url, false)) {
         queueMicrotask(() => {
           if (!contents.isDestroyed()) void this.loadTarget(workspaceId, entry, url)
         })
       }
       return { action: 'deny' }
+    })
+    contents.on('did-create-window', (popupWindow) => {
+      const popupContents = popupWindow.webContents
+      popupContents.on('will-navigate', (event, url) => {
+        if (!isUrlAllowed(url)) event.preventDefault()
+      })
+      popupContents.on('will-redirect', (event, url) => {
+        if (!isUrlAllowed(url)) event.preventDefault()
+      })
+      popupContents.on('will-attach-webview', (event) => event.preventDefault())
+      popupContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     })
     return { entry, created: true }
   }
@@ -203,43 +237,13 @@ export class EmbeddedWorkspaceManager {
     const state: EmbeddedWorkspaceState = {
       workspaceId,
       url: contents.getURL() || entry.target,
-      title: contents.getTitle() || WORKSPACES[workspaceId].title,
+      title: contents.getTitle() || WORKSPACE_CONFIGS[workspaceId].title,
       loading: contents.isLoadingMainFrame(),
       canGoBack: contents.canGoBack(),
       canGoForward: contents.canGoForward(),
       ...(entry.error ? { error: entry.error } : {})
     }
     parent.webContents.send('workspace:state', state)
-  }
-
-  private normalizeBounds(bounds: ZaloWorkspaceBounds): ZaloWorkspaceBounds {
-    return {
-      x: Math.max(0, Math.round(bounds.x)),
-      y: Math.max(0, Math.round(bounds.y)),
-      width: Math.max(0, Math.round(bounds.width)),
-      height: Math.max(0, Math.round(bounds.height))
-    }
-  }
-
-  private isAllowedUrl(workspaceId: EmbeddedWorkspaceId, target: string): boolean {
-    try {
-      const url = new URL(target)
-      return url.protocol === 'https:' || (workspaceId === 'zalo' && url.protocol === 'chrome-extension:')
-    } catch {
-      return false
-    }
-  }
-
-  private normalizeTargetUrl(target: string): string {
-    const trimmed = target.trim()
-    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-    try {
-      const url = new URL(candidate)
-      if (url.protocol !== 'https:' || url.username || url.password) throw new Error()
-      return url.toString()
-    } catch {
-      throw new Error('Địa chỉ workspace phải là một website HTTPS hợp lệ.')
-    }
   }
 
   private disposeViews(): void {
@@ -252,7 +256,7 @@ export class EmbeddedWorkspaceManager {
   }
 
   private getWorkspaceSession(workspaceId: EmbeddedWorkspaceId): Session {
-    return session.fromPartition(WORKSPACES[workspaceId].partition)
+    return session.fromPartition(WORKSPACE_CONFIGS[workspaceId].partition)
   }
 
   private async ensureExtensionLoaded(): Promise<Electron.Extension> {

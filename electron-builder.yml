@@ -5,7 +5,10 @@ directories:
 files:
   - out/**/*
   - package.json
-  - node_modules/**/*
+  - "!node_modules/**/*"
+  - node_modules/sql.js/package.json
+  - node_modules/sql.js/dist/sql-wasm.js
+  - node_modules/sql.js/dist/sql-wasm.wasm
 extraResources:
   - from: node_modules/sql.js/dist/sql-wasm.wasm
     to: sql-wasm.wasm

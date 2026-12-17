@@ -12,6 +12,7 @@ export function resolveSqlWasmPath(): string {
   if (typeof process.resourcesPath === 'string' && process.resourcesPath.length > 0) {
     candidates.push(path.join(process.resourcesPath, 'sql-wasm.wasm'))
   }
+  candidates.push(path.join(__dirname, '../../node_modules/sql.js/dist/sql-wasm.wasm'))
   try {
     const req = createRequire(import.meta.url)
     candidates.push(req.resolve('sql.js/dist/sql-wasm.wasm'))
@@ -31,7 +32,10 @@ export function resolveSqlWasmPath(): string {
 async function getSqlJs(): Promise<SqlJsStatic> {
   if (!cachedSqlJs) {
     const wasmPath = resolveSqlWasmPath()
+    const buf = fs.readFileSync(wasmPath)
+    const wasmBinary = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
     cachedSqlJs = await initSqlJs({
+      wasmBinary,
       locateFile: () => wasmPath
     })
   }

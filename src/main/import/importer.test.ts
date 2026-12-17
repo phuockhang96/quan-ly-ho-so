@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { builtinModules } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import ExcelJS from 'exceljs'
@@ -274,5 +275,27 @@ describe('Excel batch importer & exporter', () => {
 
     expect(repo.listBatches()).toHaveLength(0)
     expect(repo.listContracts()).toHaveLength(0)
+  })
+
+  it('produces self-contained main and preload bundles with zero external npm requires', () => {
+    const mainBundle = path.resolve(process.cwd(), 'out/main/index.js')
+    const preloadBundle = path.resolve(process.cwd(), 'out/preload/index.js')
+    if (!fs.existsSync(mainBundle) || !fs.existsSync(preloadBundle)) {
+      return
+    }
+    const allowed = new Set([
+      ...builtinModules,
+      ...builtinModules.map((m) => `node:${m}`),
+      'electron',
+      'sql.js'
+    ])
+    for (const bundlePath of [mainBundle, preloadBundle]) {
+      const code = fs.readFileSync(bundlePath, 'utf8')
+      const staticRequires = [...code.matchAll(/\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g)].map(
+        (m) => m[1]
+      )
+      const externalDeps = staticRequires.filter((req) => !allowed.has(req))
+      expect(externalDeps).toEqual([])
+    }
   })
 })

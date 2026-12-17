@@ -1,8 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import extractZip from 'extract-zip'
-import { app, BrowserWindow, session, type Session } from 'electron'
-import type { OpenZaloWorkspaceResult, ZaloExtensionTool } from '@shared/types'
+import { app, session, WebContentsView, type BrowserWindow, type Session } from 'electron'
+import type {
+  OpenZaloWorkspaceResult,
+  ZaloExtensionTool,
+  ZaloWorkspaceBounds,
+  ZaloWorkspaceState
+} from '@shared/types'
 
 const ZCHAT_EXTENSION_VERSION = '17.7.66'
 const ZCHAT_EXTENSION_ARCHIVE = `zchat-extension-${ZCHAT_EXTENSION_VERSION}.zip`
@@ -11,108 +16,88 @@ const ZALO_HOME_URL = 'https://chat.zalo.me'
 export class ZaloWorkspace {
   private extension: Electron.Extension | null = null
   private extensionLoading: Promise<Electron.Extension> | null = null
-  private workspaceWindow: BrowserWindow | null = null
+  private view: WebContentsView | null = null
+  private parentWindow: BrowserWindow | null = null
   private workspaceTarget = ZALO_HOME_URL
-  private toolWindow: BrowserWindow | null = null
-  private toolTarget: string | null = null
+  private currentError: string | undefined
+  private visibilityRequest = 0
 
-  public async open(target = ZALO_HOME_URL): Promise<OpenZaloWorkspaceResult> {
-    const targetUrl = this.normalizeTargetUrl(target)
+  public async show(
+    parent: BrowserWindow,
+    bounds: ZaloWorkspaceBounds
+  ): Promise<OpenZaloWorkspaceResult> {
+    const request = ++this.visibilityRequest
     await this.ensureExtensionLoaded()
-    if (this.workspaceWindow && !this.workspaceWindow.isDestroyed()) {
-      if (this.workspaceTarget !== targetUrl) {
-        await this.workspaceWindow.loadURL(targetUrl)
-        this.workspaceTarget = targetUrl
-      }
-      this.workspaceWindow.show()
-      this.workspaceWindow.focus()
+    if (request !== this.visibilityRequest) {
       return { opened: true, extensionVersion: ZCHAT_EXTENSION_VERSION }
     }
+    if (parent.isDestroyed()) throw new Error('Cửa sổ chính đã đóng.')
 
-    const window = this.createWorkspaceWindow(1440, 920, 'Zalo CRM — Quản Lý Hồ Sơ')
-    window.on('closed', () => {
-      if (this.workspaceWindow === window) this.workspaceWindow = null
-    })
-
-    this.workspaceWindow = window
-    try {
-      await window.loadURL(targetUrl)
-      this.workspaceTarget = targetUrl
-    } catch (error) {
-      if (!window.isDestroyed()) window.close()
-      throw error
+    if (!this.view || this.view.webContents.isDestroyed() || this.parentWindow !== parent) {
+      this.disposeView()
+      this.parentWindow = parent
+      this.view = this.createWorkspaceView(parent)
+      this.view.setBounds(this.normalizeBounds(bounds))
+      this.view.setVisible(true)
+      void this.loadTarget(ZALO_HOME_URL)
+    } else {
+      this.view.setBounds(this.normalizeBounds(bounds))
+      this.view.setVisible(true)
     }
 
     return { opened: true, extensionVersion: ZCHAT_EXTENSION_VERSION }
+  }
+
+  public resize(bounds: ZaloWorkspaceBounds): void {
+    if (!this.view || this.view.webContents.isDestroyed()) return
+    this.view.setBounds(this.normalizeBounds(bounds))
+  }
+
+  public hide(): void {
+    this.visibilityRequest += 1
+    this.view?.setVisible(false)
+  }
+
+  public async navigate(target: string): Promise<void> {
+    const targetUrl = this.normalizeTargetUrl(target)
+    await this.ensureView()
+    await this.loadTarget(targetUrl)
   }
 
   public async openExtensionTool(tool: ZaloExtensionTool): Promise<OpenZaloWorkspaceResult> {
     const extension = await this.ensureExtensionLoaded()
-    const pages: Record<ZaloExtensionTool, { page: string; title: string; width: number; height: number }> = {
-      dashboard: {
-        page: 'page/popup.html',
-        title: 'Bảng công cụ ZChat CRM',
-        width: 560,
-        height: 780
-      },
-      settings: {
-        page: 'page/options.html',
-        title: 'Cài đặt ZChat CRM',
-        width: 1440,
-        height: 920
-      },
-      analytics: {
-        page: 'page/analytics_dashboard.html',
-        title: 'Thống kê ZChat CRM',
-        width: 1280,
-        height: 860
-      }
+    const pages: Record<ZaloExtensionTool, string> = {
+      dashboard: 'page/popup.html',
+      settings: 'page/options.html',
+      analytics: 'page/analytics_dashboard.html'
     }
-    const selected = pages[tool]
-    if (!selected) throw new Error('Không tìm thấy công cụ ZChat CRM đã chọn.')
-    const targetUrl = `chrome-extension://${extension.id}/${selected.page}`
-
-    if (this.toolWindow && !this.toolWindow.isDestroyed()) {
-      if (this.toolTarget !== targetUrl) {
-        await this.toolWindow.loadURL(targetUrl)
-        this.toolTarget = targetUrl
-      }
-      this.toolWindow.show()
-      this.toolWindow.focus()
-      return { opened: true, extensionVersion: ZCHAT_EXTENSION_VERSION }
-    }
-
-    const window = this.createWorkspaceWindow(
-      selected.width,
-      selected.height,
-      selected.title
-    )
-    window.on('closed', () => {
-      if (this.toolWindow === window) {
-        this.toolWindow = null
-        this.toolTarget = null
-      }
-    })
-    this.toolWindow = window
-    this.toolTarget = targetUrl
-    try {
-      await window.loadURL(targetUrl)
-    } catch (error) {
-      if (!window.isDestroyed()) window.close()
-      throw error
-    }
-
+    const page = pages[tool]
+    if (!page) throw new Error('Không tìm thấy công cụ ZChat CRM đã chọn.')
+    await this.ensureView()
+    await this.loadTarget(`chrome-extension://${extension.id}/${page}`)
     return { opened: true, extensionVersion: ZCHAT_EXTENSION_VERSION }
   }
 
-  private createWorkspaceWindow(width: number, height: number, title: string): BrowserWindow {
-    const window = new BrowserWindow({
-      width,
-      height,
-      minWidth: 480,
-      minHeight: 560,
-      title,
-      backgroundColor: '#f5f3ff',
+  public goBack(): void {
+    if (this.view?.webContents.canGoBack()) this.view.webContents.goBack()
+  }
+
+  public goForward(): void {
+    if (this.view?.webContents.canGoForward()) this.view.webContents.goForward()
+  }
+
+  public reload(): void {
+    if (this.view && !this.view.webContents.isDestroyed()) this.view.webContents.reload()
+  }
+
+  public dispose(): void {
+    this.visibilityRequest += 1
+    this.disposeView()
+    this.parentWindow = null
+  }
+
+  private createWorkspaceView(parent: BrowserWindow): WebContentsView {
+    const view = new WebContentsView({
       webPreferences: {
         session: this.getWorkspaceSession(),
         contextIsolation: true,
@@ -120,25 +105,98 @@ export class ZaloWorkspace {
         sandbox: true
       }
     })
+    parent.contentView.addChildView(view)
 
-    window.webContents.setWindowOpenHandler(({ url }) => {
-      if (this.isAllowedWorkspaceUrl(url) || url === 'about:blank') {
-        return { action: 'allow' }
+    const contents = view.webContents
+    const publish = (): void => this.publishState()
+    contents.on('did-start-loading', () => {
+      this.currentError = undefined
+      publish()
+    })
+    contents.on('did-stop-loading', publish)
+    contents.on('did-navigate', publish)
+    contents.on('did-navigate-in-page', publish)
+    contents.on('page-title-updated', publish)
+    contents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      if (!isMainFrame || errorCode === -3) return
+      this.currentError = `${errorDescription} (${validatedURL})`
+      publish()
+    })
+    contents.on('will-navigate', (event, url) => {
+      if (!this.isAllowedWorkspaceUrl(url)) event.preventDefault()
+    })
+    contents.on('will-redirect', (event, url) => {
+      if (!this.isAllowedWorkspaceUrl(url)) event.preventDefault()
+    })
+    contents.on('will-attach-webview', (event) => event.preventDefault())
+    contents.setWindowOpenHandler(({ url }) => {
+      if (this.isAllowedWorkspaceUrl(url)) {
+        queueMicrotask(() => {
+          if (!contents.isDestroyed()) void this.loadTarget(url)
+        })
       }
       return { action: 'deny' }
     })
-    window.webContents.on('will-navigate', (event, url) => {
-      if (!this.isAllowedWorkspaceUrl(url) && url !== 'about:blank') {
-        event.preventDefault()
-      }
-    })
-    window.webContents.on('will-redirect', (event, url) => {
-      if (!this.isAllowedWorkspaceUrl(url) && url !== 'about:blank') {
-        event.preventDefault()
-      }
-    })
-    window.webContents.on('will-attach-webview', (event) => event.preventDefault())
-    return window
+    return view
+  }
+
+  private async ensureView(): Promise<WebContentsView> {
+    await this.ensureExtensionLoaded()
+    if (!this.view || this.view.webContents.isDestroyed()) {
+      const parent = this.parentWindow
+      if (!parent || parent.isDestroyed()) throw new Error('Mở tab Zalo CRM trước khi chọn công cụ.')
+      this.view = this.createWorkspaceView(parent)
+    }
+    this.view.setVisible(true)
+    return this.view
+  }
+
+  private async loadTarget(target: string): Promise<void> {
+    const view = this.view
+    if (!view || view.webContents.isDestroyed()) return
+    this.workspaceTarget = target
+    this.currentError = undefined
+    this.publishState()
+    try {
+      await view.webContents.loadURL(target)
+    } catch (error) {
+      if (view.webContents.isDestroyed()) return
+      this.currentError = error instanceof Error ? error.message : 'Không mở được trang đã chọn.'
+      this.publishState()
+    }
+  }
+
+  private publishState(): void {
+    const parent = this.parentWindow
+    const contents = this.view?.webContents
+    if (!parent || parent.isDestroyed() || !contents || contents.isDestroyed()) return
+    const state: ZaloWorkspaceState = {
+      url: contents.getURL() || this.workspaceTarget,
+      title: contents.getTitle() || 'Zalo CRM',
+      loading: contents.isLoadingMainFrame(),
+      canGoBack: contents.canGoBack(),
+      canGoForward: contents.canGoForward(),
+      ...(this.currentError ? { error: this.currentError } : {})
+    }
+    parent.webContents.send('zalo:workspaceState', state)
+  }
+
+  private normalizeBounds(bounds: ZaloWorkspaceBounds): ZaloWorkspaceBounds {
+    return {
+      x: Math.max(0, Math.round(bounds.x)),
+      y: Math.max(0, Math.round(bounds.y)),
+      width: Math.max(0, Math.round(bounds.width)),
+      height: Math.max(0, Math.round(bounds.height))
+    }
+  }
+
+  private disposeView(): void {
+    const view = this.view
+    const parent = this.parentWindow
+    this.view = null
+    if (!view) return
+    if (parent && !parent.isDestroyed()) parent.contentView.removeChildView(view)
+    if (!view.webContents.isDestroyed()) view.webContents.close()
   }
 
   private getWorkspaceSession(): Session {

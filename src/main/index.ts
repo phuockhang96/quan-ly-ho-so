@@ -10,7 +10,16 @@ let appDb: AppDatabase | null = null
 let mailerCoordinator: MailerCoordinator | null = null
 const zaloWorkspace = new ZaloWorkspace()
 
-ipcMain.handle('zalo:openWorkspace', (_event, url?: string) => zaloWorkspace.open(url))
+ipcMain.handle('zalo:showWorkspace', (_event, bounds) => {
+  if (!mainWindow || mainWindow.isDestroyed()) throw new Error('Cửa sổ chính đã đóng.')
+  return zaloWorkspace.show(mainWindow, bounds)
+})
+ipcMain.handle('zalo:resizeWorkspace', (_event, bounds) => zaloWorkspace.resize(bounds))
+ipcMain.handle('zalo:hideWorkspace', () => zaloWorkspace.hide())
+ipcMain.handle('zalo:navigateWorkspace', (_event, url: string) => zaloWorkspace.navigate(url))
+ipcMain.handle('zalo:goBack', () => zaloWorkspace.goBack())
+ipcMain.handle('zalo:goForward', () => zaloWorkspace.goForward())
+ipcMain.handle('zalo:reload', () => zaloWorkspace.reload())
 ipcMain.handle('zalo:openExtensionTool', (_event, tool: 'dashboard' | 'settings' | 'analytics') =>
   zaloWorkspace.openExtensionTool(tool)
 )
@@ -49,6 +58,7 @@ function createWindow(): void {
   }
 
   mainWindow.on('closed', () => {
+    zaloWorkspace.dispose()
     mainWindow = null
   })
 }

@@ -27,8 +27,20 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   listBatches: () => ipcRenderer.invoke('batches:list'),
   deleteBatch: (batchId) => ipcRenderer.invoke('batches:delete', batchId),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
-  openZaloWorkspace: (url) => ipcRenderer.invoke('zalo:openWorkspace', url),
+  showZaloWorkspace: (bounds) => ipcRenderer.invoke('zalo:showWorkspace', bounds),
+  resizeZaloWorkspace: (bounds) => ipcRenderer.invoke('zalo:resizeWorkspace', bounds),
+  hideZaloWorkspace: () => ipcRenderer.invoke('zalo:hideWorkspace'),
+  navigateZaloWorkspace: (url) => ipcRenderer.invoke('zalo:navigateWorkspace', url),
+  zaloWorkspaceGoBack: () => ipcRenderer.invoke('zalo:goBack'),
+  zaloWorkspaceGoForward: () => ipcRenderer.invoke('zalo:goForward'),
+  zaloWorkspaceReload: () => ipcRenderer.invoke('zalo:reload'),
   openZaloExtensionTool: (tool) => ipcRenderer.invoke('zalo:openExtensionTool', tool),
+  onZaloWorkspaceState: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: Parameters<typeof callback>[0]): void =>
+      callback(state)
+    ipcRenderer.on('zalo:workspaceState', listener)
+    return () => ipcRenderer.removeListener('zalo:workspaceState', listener)
+  },
   mailerGetState: () => ipcRenderer.invoke('mailer:getState'),
   mailerSaveAccount: (input) => ipcRenderer.invoke('mailer:saveAccount', input),
   mailerToggleAccount: (params) => ipcRenderer.invoke('mailer:toggleAccount', params),

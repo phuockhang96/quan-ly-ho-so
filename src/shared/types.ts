@@ -184,6 +184,22 @@ export interface OpenZaloWorkspaceResult {
 
 export type ZaloExtensionTool = 'dashboard' | 'settings' | 'analytics'
 
+export interface ZaloWorkspaceBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface ZaloWorkspaceState {
+  url: string
+  title: string
+  loading: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+  error?: string
+}
+
 export interface DesktopApi extends MailerApi {
   selectExcelFile: () => Promise<string | null>
   inspectExcelFile: (filePath: string) => Promise<HeaderInspectionResult>
@@ -221,6 +237,13 @@ export interface DesktopApi extends MailerApi {
   listBatches: () => Promise<BatchRecord[]>
   deleteBatch: (batchId: number) => Promise<void>
   getAppInfo: () => Promise<{ userDataPath: string; version: string }>
-  openZaloWorkspace: (url?: string) => Promise<OpenZaloWorkspaceResult>
+  showZaloWorkspace: (bounds: ZaloWorkspaceBounds) => Promise<OpenZaloWorkspaceResult>
+  resizeZaloWorkspace: (bounds: ZaloWorkspaceBounds) => Promise<void>
+  hideZaloWorkspace: () => Promise<void>
+  navigateZaloWorkspace: (url: string) => Promise<void>
+  zaloWorkspaceGoBack: () => Promise<void>
+  zaloWorkspaceGoForward: () => Promise<void>
+  zaloWorkspaceReload: () => Promise<void>
   openZaloExtensionTool: (tool: ZaloExtensionTool) => Promise<OpenZaloWorkspaceResult>
+  onZaloWorkspaceState: (callback: (state: ZaloWorkspaceState) => void) => () => void
 }

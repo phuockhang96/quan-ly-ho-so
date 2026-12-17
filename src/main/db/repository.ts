@@ -121,7 +121,30 @@ function parseBankData(raw: string): BankData {
   }
 }
 
+function parseFacebookLinks(raw: string | number | null | undefined): string[] {
+  if (raw === null || raw === undefined) return []
+  return String(raw)
+    .split(/\r?\n/)
+    .map((link) => link.trim())
+    .filter(Boolean)
+}
+
+function parseStoredFacebookLinks(raw: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((link): link is string => typeof link === 'string')
+  } catch {
+    return []
+  }
+}
+
 function mapContractRow(row: Record<string, SqlValue>): ContractSummary {
+  const bankData = parseBankData(String(row.bank_data ?? '{}'))
+  if (typeof row.facebook_links_json === 'string') {
+    bankData['LINK FACE'] = parseStoredFacebookLinks(row.facebook_links_json).join('\n')
+  }
+
   return {
     soHd: String(row.so_hd),
     customerId: Number(row.customer_id),
@@ -146,7 +169,7 @@ function mapContractRow(row: Record<string, SqlValue>): ContractSummary {
       row.potential_added_at !== null && row.potential_added_at !== undefined
         ? String(row.potential_added_at)
         : null,
-    bankData: parseBankData(String(row.bank_data ?? '{}'))
+    bankData
   }
 }
 
@@ -281,10 +304,12 @@ export class RecordsRepository {
     const orderBy = filter.onlyPotential ? 'ORDER BY p.added_at DESC, c.so_hd ASC' : 'ORDER BY c.so_hd ASC'
     const rows = queryAll(
       this.appDb,
-      `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at
+      `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at,
+              fl.links_json AS facebook_links_json
        FROM contracts c
        LEFT JOIN batches b ON b.id = c.last_batch_id
        LEFT JOIN potential_list p ON p.so_hd = c.so_hd
+       LEFT JOIN contract_facebook_links fl ON fl.so_hd = c.so_hd
        ${whereClause}
        ${orderBy}`,
       params
@@ -309,15 +334,19 @@ export class RecordsRepository {
   public getCustomerDetail(soHd: string): CustomerDetailPayload | null {
     const activeRow = queryOne(
       this.appDb,
-      `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at
+      `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at,
+              fl.links_json AS facebook_links_json
        FROM contracts c
        LEFT JOIN batches b ON b.id = c.last_batch_id
        LEFT JOIN potential_list p ON p.so_hd = c.so_hd
+       LEFT JOIN contract_facebook_links fl ON fl.so_hd = c.so_hd
        WHERE c.so_hd = ?`,
       [soHd]
     )
     if (!activeRow) return null
     const activeContract = mapContractRow(activeRow)
+
+    const facebookLinks = parseFacebookLinks(activeContract.bankData['LINK FACE'])
 
     const customerRow = queryOne(
       this.appDb,
@@ -334,10 +363,12 @@ export class RecordsRepository {
 
     const contracts = queryAll(
       this.appDb,
-      `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at
+      `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at,
+              fl.links_json AS facebook_links_json
        FROM contracts c
        LEFT JOIN batches b ON b.id = c.last_batch_id
        LEFT JOIN potential_list p ON p.so_hd = c.so_hd
+       LEFT JOIN contract_facebook_links fl ON fl.so_hd = c.so_hd
        WHERE c.customer_id = ?
        ORDER BY c.so_hd ASC`,
       [customer.id]
@@ -427,12 +458,59 @@ export class RecordsRepository {
       customer,
       activeContract,
       contracts,
+      facebookLinks,
       snapshots,
       updates,
       notes,
       attachments,
       interactions
     }
+  }
+
+  public saveContractFacebookLinks(soHd: string, links: string[]): string[] {
+    if (!soHd || typeof soHd !== 'string') {
+      throw new Error('Không tìm thấy hợp đồng cần cập nhật link Facebook.')
+    }
+    if (!Array.isArray(links)) {
+      throw new Error('Danh sách link Facebook không hợp lệ.')
+    }
+
+    const exists = queryOne<{ so_hd: string }>(
+      this.appDb,
+      'SELECT so_hd FROM contracts WHERE so_hd = ?',
+      [soHd]
+    )
+    if (!exists) {
+      throw new Error('Không tìm thấy hợp đồng cần cập nhật link Facebook.')
+    }
+
+    const normalizedLinks = links
+      .map((value) => {
+        if (typeof value !== 'string') {
+          throw new Error('Link Facebook không hợp lệ.')
+        }
+        const trimmed = value.trim()
+        if (!trimmed) return ''
+        const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+        try {
+          const parsed = new URL(candidate)
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error()
+        } catch {
+          throw new Error(`Link không hợp lệ: ${trimmed}`)
+        }
+        return candidate
+      })
+      .filter(Boolean)
+
+    this.appDb.runTransaction(() => {
+      this.appDb.raw.run(
+        `INSERT INTO contract_facebook_links (so_hd, links_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(so_hd) DO UPDATE SET links_json = excluded.links_json, updated_at = excluded.updated_at`,
+        [soHd, JSON.stringify(normalizedLinks), new Date().toISOString()]
+      )
+    })
+    return normalizedLinks
   }
 
   public saveCustomerUpdate(

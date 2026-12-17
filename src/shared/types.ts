@@ -121,6 +121,7 @@ export interface CustomerDetailPayload {
   customer: CustomerRecord
   activeContract: ContractSummary
   contracts: ContractSummary[]
+  facebookLinks: string[]
   snapshots: ContractSnapshotRecord[]
   updates: CustomerUpdateRecord[]
   notes: NoteRecord[]
@@ -197,6 +198,7 @@ export interface DesktopApi extends MailerApi {
     field: CustomerUpdateField
     value: string
   }) => Promise<CustomerUpdateRecord>
+  saveContractFacebookLinks: (params: { soHd: string; links: string[] }) => Promise<string[]>
   addNote: (params: { customerId: number; content: string }) => Promise<NoteRecord>
   deleteNote: (noteId: number) => Promise<void>
   pickAndAddAttachment: (customerId: number) => Promise<AttachmentRecord | null>

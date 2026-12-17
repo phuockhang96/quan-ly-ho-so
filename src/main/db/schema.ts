@@ -44,6 +44,12 @@ CREATE TABLE IF NOT EXISTS contract_snapshots (
   PRIMARY KEY (so_hd, batch_id)
 );
 
+CREATE TABLE IF NOT EXISTS contract_facebook_links (
+  so_hd TEXT PRIMARY KEY REFERENCES contracts(so_hd) ON DELETE CASCADE,
+  links_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS customer_updates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,

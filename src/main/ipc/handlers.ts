@@ -98,6 +98,13 @@ export function registerIpcHandlers(
     }
   )
 
+  ipcMain.handle(
+    'contracts:saveFacebookLinks',
+    (_event, params: { soHd: string; links: string[] }) => {
+      return repo.saveContractFacebookLinks(params?.soHd, params?.links)
+    }
+  )
+
   ipcMain.handle('notes:add', (_event, params: { customerId: number; content: string }) => {
     return repo.addNote(params.customerId, params.content)
   })

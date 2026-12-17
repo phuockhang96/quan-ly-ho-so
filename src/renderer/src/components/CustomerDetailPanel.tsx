@@ -84,6 +84,12 @@ export function CustomerDetailPanel({
     }
   }
 
+  const handleSaveFacebookLinks = async (links: string[]): Promise<void> => {
+    await window.api.saveContractFacebookLinks({ soHd, links })
+    const refreshed = await window.api.getCustomerDetail(soHd)
+    if (refreshed) setDetail(refreshed)
+  }
+
   return (
     <div
       role="dialog"
@@ -271,7 +277,13 @@ export function CustomerDetailPanel({
           </div>
         ) : (
           <>
-            {activeTab === 'bank' && <BankDataTab bankData={detail.activeContract.bankData} />}
+            {activeTab === 'bank' && (
+              <BankDataTab
+                bankData={detail.activeContract.bankData}
+                facebookLinks={detail.facebookLinks}
+                onSaveFacebookLinks={handleSaveFacebookLinks}
+              />
+            )}
             {activeTab === 'history' && <HistoryTab snapshots={detail.snapshots} />}
             {activeTab === 'updates' && (
               <UpdatesTab

@@ -11,6 +11,7 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   getFilterFacets: () => ipcRenderer.invoke('contracts:facets'),
   getCustomerDetail: (soHd) => ipcRenderer.invoke('customers:detail', soHd),
   saveCustomerUpdate: (params) => ipcRenderer.invoke('customers:saveUpdate', params),
+  saveContractFacebookLinks: (params) => ipcRenderer.invoke('contracts:saveFacebookLinks', params),
   addNote: (params) => ipcRenderer.invoke('notes:add', params),
   deleteNote: (noteId) => ipcRenderer.invoke('notes:delete', noteId),
   pickAndAddAttachment: (customerId) => ipcRenderer.invoke('attachments:pickAndAdd', customerId),

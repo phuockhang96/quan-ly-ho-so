@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useState, type ReactElement } from 'react'
+import { Database, FileSpreadsheet, FolderKanban, Layers } from 'lucide-react'
+import { BatchesView } from './components/BatchesView'
+import { CustomerDetailPanel } from './components/CustomerDetailPanel'
+import { ImportView } from './components/ImportView'
+import { RecordsView } from './components/RecordsView'
+
+type NavTab = 'records' | 'import' | 'batches'
+
+const NAV_ITEMS: ReadonlyArray<{
+  id: NavTab
+  label: string
+  icon: typeof FolderKanban
+}> = [
+  { id: 'records', label: 'Hồ sơ', icon: FolderKanban },
+  { id: 'import', label: 'Nhập dữ liệu', icon: FileSpreadsheet },
+  { id: 'batches', label: 'Các đợt', icon: Layers }
+]
+
+export function App(): ReactElement {
+  const [activeTab, setActiveTab] = useState<NavTab>('records')
+  const [selectedSoHd, setSelectedSoHd] = useState<string | null>(null)
+  const [dataVersion, setDataVersion] = useState(0)
+  const [appVersion, setAppVersion] = useState('1.0.0')
+
+  const bumpDataVersion = useCallback(() => {
+    setDataVersion((v) => v + 1)
+  }, [])
+
+  useEffect(() => {
+    void window.api
+      .getAppInfo()
+      .then((info) => setAppVersion(info.version))
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && selectedSoHd) {
+        setSelectedSoHd(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectedSoHd])
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
+      >
+        Chuyển tới nội dung chính
+      </a>
+
+      {/* Sidebar */}
+      <aside
+        aria-label="Điều hướng chính"
+        className="flex w-56 shrink-0 flex-col border-r border-border bg-card"
+      >
+        <div className="flex items-center gap-2.5 border-b border-border px-4 py-4">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Database className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="truncate font-heading text-base font-semibold leading-tight text-foreground">
+              Quản Lý Hồ Sơ
+            </h1>
+            <p className="truncate text-xs text-muted-foreground">Offline • Cục bộ</p>
+          </div>
+        </div>
+
+        <nav className="flex-1 space-y-1 p-3">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon
+            const isActive = activeTab === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => {
+                  setActiveTab(item.id)
+                  if (item.id !== 'records') {
+                    setSelectedSoHd(null)
+                  }
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors duration-150 ${
+                  isActive
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-foreground hover:bg-muted'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
+          <p className="font-medium text-foreground">Phiên bản {appVersion}</p>
+          <p className="mt-0.5 leading-snug">Dữ liệu lưu cục bộ trên máy này.</p>
+        </div>
+      </aside>
+
+      {/* Main content area */}
+      <main id="main-content" className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        {activeTab === 'records' && (
+          <RecordsView
+            dataVersion={dataVersion}
+            selectedSoHd={selectedSoHd}
+            onSelectContract={setSelectedSoHd}
+            onNavigateImport={() => setActiveTab('import')}
+          />
+        )}
+
+        {activeTab === 'import' && (
+          <ImportView
+            onImportComplete={() => {
+              bumpDataVersion()
+            }}
+            onGoToRecords={() => {
+              setActiveTab('records')
+            }}
+          />
+        )}
+
+        {activeTab === 'batches' && (
+          <BatchesView
+            dataVersion={dataVersion}
+            onBatchDeleted={() => {
+              setSelectedSoHd(null)
+              bumpDataVersion()
+            }}
+          />
+        )}
+
+        {/* Detail Slide-over Panel */}
+        {selectedSoHd && (
+          <CustomerDetailPanel
+            soHd={selectedSoHd}
+            onClose={() => setSelectedSoHd(null)}
+            onSelectContract={setSelectedSoHd}
+          />
+        )}
+      </main>
+    </div>
+  )
+}

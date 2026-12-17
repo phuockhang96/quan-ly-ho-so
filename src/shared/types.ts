@@ -1,0 +1,205 @@
+import type { BankColumn, BankData, CustomerUpdateField } from './columns'
+
+export type ContractStatus = 'dang_xu_ly' | 'khong_con_trong_dot_moi'
+
+export interface BatchRecord {
+  id: number
+  label: string
+  filename: string
+  importedAt: string
+  rowCount: number
+}
+
+export interface CustomerRecord {
+  id: number
+  cccd: string | null
+  name: string
+  dob: string | null
+}
+
+export interface ContractSummary {
+  soHd: string
+  customerId: number
+  tenKh: string
+  cccd: string | null
+  sdtKh: string | null
+  tongNo: number | null
+  noGoc: number | null
+  dpd: number | null
+  khuVuc: string | null
+  port: string | null
+  nganHang: string | null
+  tinhTrangTacDong: string | null
+  ngayHenTt: string | null
+  soTienHen: number | null
+  firstBatchId: number
+  lastBatchId: number
+  lastBatchLabel: string
+  status: ContractStatus
+  bankData: BankData
+}
+
+export interface ContractSnapshotRecord {
+  soHd: string
+  batchId: number
+  batchLabel: string
+  importedAt: string
+  bankData: BankData
+}
+
+export interface CustomerUpdateRecord {
+  id: number
+  customerId: number
+  field: CustomerUpdateField
+  value: string
+  source: 'khach_hang_cung_cap'
+  createdAt: string
+}
+
+export interface NoteRecord {
+  id: number
+  customerId: number
+  content: string
+  createdAt: string
+}
+
+export interface AttachmentRecord {
+  id: number
+  customerId: number
+  filename: string
+  storedPath: string
+  createdAt: string
+}
+
+export interface InteractionRecord {
+  id: number
+  soHd: string
+  date: string
+  channel: string
+  resultCode: string
+  promiseAmount: number | null
+  promiseDate: string | null
+  content: string
+  createdAt: string
+}
+
+export interface SavedFilterRecord {
+  id: number
+  name: string
+  filter: ContractFilter
+  createdAt: string
+}
+
+export interface ContractFilter {
+  search?: string
+  batchId?: number | null
+  dpdMin?: number | null
+  dpdMax?: number | null
+  tongNoMin?: number | null
+  tongNoMax?: number | null
+  khuVuc?: string | null
+  port?: string | null
+  nganHang?: string | null
+  tinhTrangTacDong?: string | null
+  status?: ContractStatus | 'all'
+}
+
+export interface FilterFacetOptions {
+  batches: BatchRecord[]
+  khuVuc: string[]
+  port: string[]
+  nganHang: string[]
+  tinhTrangTacDong: string[]
+}
+
+export interface CustomerDetailPayload {
+  customer: CustomerRecord
+  activeContract: ContractSummary
+  contracts: ContractSummary[]
+  snapshots: ContractSnapshotRecord[]
+  updates: CustomerUpdateRecord[]
+  notes: NoteRecord[]
+  attachments: AttachmentRecord[]
+  interactions: InteractionRecord[]
+}
+
+export interface HeaderInspectionResult {
+  filePath: string
+  filename: string
+  sheetName: string
+  rowCountEstimate: number
+  fileHeaders: string[]
+  autoMapping: Record<string, BankColumn | null>
+  missingColumns: BankColumn[]
+  unknownHeaders: string[]
+  needsManualMapping: boolean
+}
+
+export interface ImportRowError {
+  rowNumber: number
+  reason: string
+}
+
+export interface ImportExecutionResult {
+  batchId: number
+  label: string
+  totalRows: number
+  insertedCount: number
+  updatedCount: number
+  markedMissingCount: number
+  errorCount: number
+  errors: ImportRowError[]
+}
+
+export interface CreateInteractionInput {
+  soHd: string
+  date: string
+  channel: string
+  resultCode: string
+  promiseAmount: number | null
+  promiseDate: string | null
+  content: string
+}
+
+export interface UpdateInteractionInput extends CreateInteractionInput {
+  id: number
+}
+
+export interface ExportResult {
+  canceled: boolean
+  filePath?: string
+  rowCount?: number
+}
+
+export interface DesktopApi {
+  selectExcelFile: () => Promise<string | null>
+  inspectExcelFile: (filePath: string) => Promise<HeaderInspectionResult>
+  importExcelFile: (params: {
+    filePath: string
+    label: string
+    columnMapping?: Record<string, BankColumn | null>
+  }) => Promise<ImportExecutionResult>
+  listContracts: (filter: ContractFilter) => Promise<ContractSummary[]>
+  getFilterFacets: () => Promise<FilterFacetOptions>
+  getCustomerDetail: (soHd: string) => Promise<CustomerDetailPayload | null>
+  saveCustomerUpdate: (params: {
+    customerId: number
+    field: CustomerUpdateField
+    value: string
+  }) => Promise<CustomerUpdateRecord>
+  addNote: (params: { customerId: number; content: string }) => Promise<NoteRecord>
+  deleteNote: (noteId: number) => Promise<void>
+  pickAndAddAttachment: (customerId: number) => Promise<AttachmentRecord | null>
+  openAttachment: (attachmentId: number) => Promise<void>
+  deleteAttachment: (attachmentId: number) => Promise<void>
+  addInteraction: (input: CreateInteractionInput) => Promise<InteractionRecord>
+  updateInteraction: (input: UpdateInteractionInput) => Promise<InteractionRecord>
+  deleteInteraction: (id: number) => Promise<void>
+  listSavedFilters: () => Promise<SavedFilterRecord[]>
+  saveFilter: (params: { name: string; filter: ContractFilter }) => Promise<SavedFilterRecord>
+  deleteSavedFilter: (id: number) => Promise<void>
+  exportFilteredContracts: (filter: ContractFilter) => Promise<ExportResult>
+  listBatches: () => Promise<BatchRecord[]>
+  deleteBatch: (batchId: number) => Promise<void>
+  getAppInfo: () => Promise<{ userDataPath: string; version: string }>
+}

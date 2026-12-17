@@ -1,0 +1,29 @@
+appId: com.wellcom.quanlyhoso
+productName: Quan Ly Ho So
+directories:
+  output: dist
+files:
+  - out/**/*
+  - package.json
+  - node_modules/**/*
+extraResources:
+  - from: node_modules/sql.js/dist/sql-wasm.wasm
+    to: sql-wasm.wasm
+asar: true
+win:
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: QuanLyHoSo-Setup-${version}.exe
+portable:
+  artifactName: QuanLyHoSo-Portable-${version}.exe

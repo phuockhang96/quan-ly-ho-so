@@ -191,7 +191,8 @@ export interface ZaloWorkspaceBounds {
   height: number
 }
 
-export interface ZaloWorkspaceState {
+export interface EmbeddedWorkspaceState {
+  workspaceId: EmbeddedWorkspaceId
   url: string
   title: string
   loading: boolean
@@ -199,6 +200,8 @@ export interface ZaloWorkspaceState {
   canGoForward: boolean
   error?: string
 }
+
+export type EmbeddedWorkspaceId = 'zalo' | 'facebook' | 'masothue'
 
 export interface DesktopApi extends MailerApi {
   selectExcelFile: () => Promise<string | null>
@@ -237,13 +240,13 @@ export interface DesktopApi extends MailerApi {
   listBatches: () => Promise<BatchRecord[]>
   deleteBatch: (batchId: number) => Promise<void>
   getAppInfo: () => Promise<{ userDataPath: string; version: string }>
-  showZaloWorkspace: (bounds: ZaloWorkspaceBounds) => Promise<OpenZaloWorkspaceResult>
-  resizeZaloWorkspace: (bounds: ZaloWorkspaceBounds) => Promise<void>
-  hideZaloWorkspace: () => Promise<void>
-  navigateZaloWorkspace: (url: string) => Promise<void>
-  zaloWorkspaceGoBack: () => Promise<void>
-  zaloWorkspaceGoForward: () => Promise<void>
-  zaloWorkspaceReload: () => Promise<void>
+  showWorkspace: (workspaceId: EmbeddedWorkspaceId, bounds: ZaloWorkspaceBounds) => Promise<void>
+  resizeWorkspace: (workspaceId: EmbeddedWorkspaceId, bounds: ZaloWorkspaceBounds) => Promise<void>
+  hideWorkspace: (workspaceId: EmbeddedWorkspaceId) => Promise<void>
+  navigateWorkspace: (workspaceId: EmbeddedWorkspaceId, url: string) => Promise<void>
+  workspaceGoBack: (workspaceId: EmbeddedWorkspaceId) => Promise<void>
+  workspaceGoForward: (workspaceId: EmbeddedWorkspaceId) => Promise<void>
+  workspaceReload: (workspaceId: EmbeddedWorkspaceId) => Promise<void>
   openZaloExtensionTool: (tool: ZaloExtensionTool) => Promise<OpenZaloWorkspaceResult>
-  onZaloWorkspaceState: (callback: (state: ZaloWorkspaceState) => void) => () => void
+  onWorkspaceState: (callback: (state: EmbeddedWorkspaceState) => void) => () => void
 }

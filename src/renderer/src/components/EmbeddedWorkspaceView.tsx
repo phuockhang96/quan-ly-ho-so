@@ -10,9 +10,12 @@ import {
   Settings,
   ShieldCheck
 } from 'lucide-react'
-import type { ZaloExtensionTool, ZaloWorkspaceBounds, ZaloWorkspaceState } from '@shared/types'
-
-const HOME_URL = 'https://chat.zalo.me'
+import type {
+  EmbeddedWorkspaceId,
+  EmbeddedWorkspaceState,
+  ZaloExtensionTool,
+  ZaloWorkspaceBounds
+} from '@shared/types'
 
 const TOOLS: ReadonlyArray<{ id: ZaloExtensionTool; label: string; icon: typeof LayoutDashboard }> = [
   { id: 'dashboard', label: 'Công cụ', icon: LayoutDashboard },
@@ -25,12 +28,27 @@ function readBounds(element: HTMLElement): ZaloWorkspaceBounds {
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
 }
 
-export function ZaloWorkspaceView({ active }: { active: boolean }): ReactElement {
+interface EmbeddedWorkspaceViewProps {
+  workspaceId: EmbeddedWorkspaceId
+  title: string
+  initialUrl: string
+  active: boolean
+  showZaloTools?: boolean
+}
+
+export function EmbeddedWorkspaceView({
+  workspaceId,
+  title,
+  initialUrl,
+  active,
+  showZaloTools = false
+}: EmbeddedWorkspaceViewProps): ReactElement {
   const viewportRef = useRef<HTMLDivElement>(null)
-  const [url, setUrl] = useState(HOME_URL)
-  const [state, setState] = useState<ZaloWorkspaceState>({
-    url: HOME_URL,
-    title: 'Zalo CRM',
+  const [url, setUrl] = useState(initialUrl)
+  const [state, setState] = useState<EmbeddedWorkspaceState>({
+    workspaceId,
+    url: initialUrl,
+    title,
     loading: false,
     canGoBack: false,
     canGoForward: false
@@ -38,15 +56,16 @@ export function ZaloWorkspaceView({ active }: { active: boolean }): ReactElement
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => window.api.onZaloWorkspaceState((nextState) => {
+  useEffect(() => window.api.onWorkspaceState((nextState) => {
+    if (nextState.workspaceId !== workspaceId) return
     setState(nextState)
     if (nextState.url.startsWith('https://')) setUrl(nextState.url)
     setError(nextState.error ?? null)
-  }), [])
+  }), [workspaceId])
 
   useLayoutEffect(() => {
     if (!active) {
-      void window.api.hideZaloWorkspace()
+      void window.api.hideWorkspace(workspaceId)
       return
     }
 
@@ -62,20 +81,20 @@ export function ZaloWorkspaceView({ active }: { active: boolean }): ReactElement
         if (showInFlight) return
         showInFlight = true
         setOpening(true)
-        void window.api.showZaloWorkspace(bounds).then(() => {
+        void window.api.showWorkspace(workspaceId, bounds).then(() => {
           if (cancelled) return
           viewShown = true
           setError(null)
-          void window.api.resizeZaloWorkspace(readBounds(viewport))
+          void window.api.resizeWorkspace(workspaceId, readBounds(viewport))
         }).catch((cause: unknown) => {
-          setError(cause instanceof Error ? cause.message : 'Không mở được Zalo CRM.')
+          setError(cause instanceof Error ? cause.message : `Không mở được ${title}.`)
         }).finally(() => {
           showInFlight = false
           setOpening(false)
         })
         return
       }
-      void window.api.resizeZaloWorkspace(bounds)
+      void window.api.resizeWorkspace(workspaceId, bounds)
     }
 
     updateBounds()
@@ -86,16 +105,16 @@ export function ZaloWorkspaceView({ active }: { active: boolean }): ReactElement
       cancelled = true
       observer.disconnect()
       window.removeEventListener('resize', updateBounds)
-      void window.api.hideZaloWorkspace()
+      void window.api.hideWorkspace(workspaceId)
     }
-  }, [active])
+  }, [active, title, workspaceId])
 
   const navigate = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
     setError(null)
     setState((current) => ({ ...current, loading: true }))
     try {
-      await window.api.navigateZaloWorkspace(url)
+      await window.api.navigateWorkspace(workspaceId, url)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Địa chỉ website không hợp lệ.')
       setState((current) => ({ ...current, loading: false }))
@@ -114,15 +133,15 @@ export function ZaloWorkspaceView({ active }: { active: boolean }): ReactElement
   }
 
   const goHome = (): void => {
-    setUrl(HOME_URL)
+    setUrl(initialUrl)
     setState((current) => ({ ...current, loading: true }))
-    void window.api.navigateZaloWorkspace(HOME_URL).catch((cause: unknown) => {
-      setError(cause instanceof Error ? cause.message : 'Không mở được Zalo CRM.')
+    void window.api.navigateWorkspace(workspaceId, initialUrl).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : `Không mở được ${title}.`)
     })
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col bg-background" aria-label="Zalo CRM trong ứng dụng">
+    <section className="flex min-h-0 flex-1 flex-col bg-background" aria-label={`${title} trong ứng dụng`}>
       <header className="shrink-0 border-b border-border bg-card">
         <div className="flex items-center gap-2 px-3 py-2">
           <button
@@ -130,7 +149,7 @@ export function ZaloWorkspaceView({ active }: { active: boolean }): ReactElement
             aria-label="Quay lại"
             title="Quay lại"
             disabled={!state.canGoBack}
-            onClick={() => void window.api.zaloWorkspaceGoBack()}
+            onClick={() => void window.api.workspaceGoBack(workspaceId)}
             className="rounded-md p-2 text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
           ><ArrowLeft className="h-4 w-4" /></button>
           <button
@@ -138,20 +157,20 @@ export function ZaloWorkspaceView({ active }: { active: boolean }): ReactElement
             aria-label="Tiến tới"
             title="Tiến tới"
             disabled={!state.canGoForward}
-            onClick={() => void window.api.zaloWorkspaceGoForward()}
+            onClick={() => void window.api.workspaceGoForward(workspaceId)}
             className="rounded-md p-2 text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
           ><ArrowRight className="h-4 w-4" /></button>
           <button
             type="button"
             aria-label="Tải lại"
             title="Tải lại"
-            onClick={() => void window.api.zaloWorkspaceReload()}
+            onClick={() => void window.api.workspaceReload(workspaceId)}
             className="rounded-md p-2 text-foreground hover:bg-muted"
           >{state.loading || opening ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}</button>
           <button
             type="button"
-            aria-label="Mở Zalo"
-            title="Mở Zalo"
+            aria-label={`Mở trang chủ ${title}`}
+            title="Mở trang chủ"
             onClick={goHome}
             className="rounded-md p-2 text-foreground hover:bg-muted"
           ><Home className="h-4 w-4" /></button>
@@ -163,29 +182,31 @@ export function ZaloWorkspaceView({ active }: { active: boolean }): ReactElement
               inputMode="url"
               value={url}
               onChange={(event) => setUrl(event.target.value)}
-              placeholder="https://chat.zalo.me"
+              placeholder={initialUrl}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
             />
           </form>
-          <div className="hidden items-center gap-1 md:flex">
-            {TOOLS.map((tool) => {
-              const Icon = tool.icon
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  title={`ZChat CRM: ${tool.label}`}
-                  onClick={() => void openTool(tool.id)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-2 text-xs font-medium text-foreground hover:bg-muted"
-                ><Icon className="h-3.5 w-3.5" /><span>{tool.label}</span></button>
-              )
-            })}
-          </div>
+          {showZaloTools && (
+            <div className="hidden items-center gap-1 md:flex">
+              {TOOLS.map((tool) => {
+                const Icon = tool.icon
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    title={`ZChat CRM: ${tool.label}`}
+                    onClick={() => void openTool(tool.id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-2 text-xs font-medium text-foreground hover:bg-muted"
+                  ><Icon className="h-3.5 w-3.5" /><span>{tool.label}</span></button>
+                )
+              })}
+            </div>
+          )}
         </div>
         <div className="flex min-h-8 items-center justify-between gap-3 border-t border-border/70 px-4 py-1.5 text-[11px] text-muted-foreground">
           <span className="flex min-w-0 items-center gap-1.5 truncate">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span className="truncate">{state.title || 'Zalo CRM'} · phiên đăng nhập được lưu trong ứng dụng</span>
+            <span className="truncate">{state.title || title} · phiên đăng nhập được lưu trong ứng dụng</span>
           </span>
           <span className="shrink-0">{state.loading || opening ? 'Đang tải…' : 'Đang chạy trong app'}</span>
         </div>

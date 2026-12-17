@@ -3,25 +3,38 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import { AppDatabase } from './db/database'
 import { registerIpcHandlers } from './ipc/handlers'
 import type { MailerCoordinator } from './mailer/mailerService'
-import { ZaloWorkspace } from './zalo/workspace'
+import type { EmbeddedWorkspaceId } from '@shared/types'
+import { EmbeddedWorkspaceManager } from './workspaceManager'
 
 let mainWindow: BrowserWindow | null = null
 let appDb: AppDatabase | null = null
 let mailerCoordinator: MailerCoordinator | null = null
-const zaloWorkspace = new ZaloWorkspace()
+const workspaceManager = new EmbeddedWorkspaceManager()
 
-ipcMain.handle('zalo:showWorkspace', (_event, bounds) => {
+ipcMain.handle('workspace:show', (_event, workspaceId: EmbeddedWorkspaceId, bounds) => {
   if (!mainWindow || mainWindow.isDestroyed()) throw new Error('Cửa sổ chính đã đóng.')
-  return zaloWorkspace.show(mainWindow, bounds)
+  return workspaceManager.show(workspaceId, mainWindow, bounds)
 })
-ipcMain.handle('zalo:resizeWorkspace', (_event, bounds) => zaloWorkspace.resize(bounds))
-ipcMain.handle('zalo:hideWorkspace', () => zaloWorkspace.hide())
-ipcMain.handle('zalo:navigateWorkspace', (_event, url: string) => zaloWorkspace.navigate(url))
-ipcMain.handle('zalo:goBack', () => zaloWorkspace.goBack())
-ipcMain.handle('zalo:goForward', () => zaloWorkspace.goForward())
-ipcMain.handle('zalo:reload', () => zaloWorkspace.reload())
+ipcMain.handle('workspace:resize', (_event, workspaceId: EmbeddedWorkspaceId, bounds) =>
+  workspaceManager.resize(workspaceId, bounds)
+)
+ipcMain.handle('workspace:hide', (_event, workspaceId: EmbeddedWorkspaceId) =>
+  workspaceManager.hide(workspaceId)
+)
+ipcMain.handle('workspace:navigate', (_event, workspaceId: EmbeddedWorkspaceId, url: string) =>
+  workspaceManager.navigate(workspaceId, url)
+)
+ipcMain.handle('workspace:goBack', (_event, workspaceId: EmbeddedWorkspaceId) =>
+  workspaceManager.goBack(workspaceId)
+)
+ipcMain.handle('workspace:goForward', (_event, workspaceId: EmbeddedWorkspaceId) =>
+  workspaceManager.goForward(workspaceId)
+)
+ipcMain.handle('workspace:reload', (_event, workspaceId: EmbeddedWorkspaceId) =>
+  workspaceManager.reload(workspaceId)
+)
 ipcMain.handle('zalo:openExtensionTool', (_event, tool: 'dashboard' | 'settings' | 'analytics') =>
-  zaloWorkspace.openExtensionTool(tool)
+  workspaceManager.openExtensionTool(tool)
 )
 
 function createWindow(): void {
@@ -58,7 +71,7 @@ function createWindow(): void {
   }
 
   mainWindow.on('closed', () => {
-    zaloWorkspace.dispose()
+    workspaceManager.dispose()
     mainWindow = null
   })
 }

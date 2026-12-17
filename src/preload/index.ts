@@ -27,19 +27,19 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   listBatches: () => ipcRenderer.invoke('batches:list'),
   deleteBatch: (batchId) => ipcRenderer.invoke('batches:delete', batchId),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
-  showZaloWorkspace: (bounds) => ipcRenderer.invoke('zalo:showWorkspace', bounds),
-  resizeZaloWorkspace: (bounds) => ipcRenderer.invoke('zalo:resizeWorkspace', bounds),
-  hideZaloWorkspace: () => ipcRenderer.invoke('zalo:hideWorkspace'),
-  navigateZaloWorkspace: (url) => ipcRenderer.invoke('zalo:navigateWorkspace', url),
-  zaloWorkspaceGoBack: () => ipcRenderer.invoke('zalo:goBack'),
-  zaloWorkspaceGoForward: () => ipcRenderer.invoke('zalo:goForward'),
-  zaloWorkspaceReload: () => ipcRenderer.invoke('zalo:reload'),
+  showWorkspace: (workspaceId, bounds) => ipcRenderer.invoke('workspace:show', workspaceId, bounds),
+  resizeWorkspace: (workspaceId, bounds) => ipcRenderer.invoke('workspace:resize', workspaceId, bounds),
+  hideWorkspace: (workspaceId) => ipcRenderer.invoke('workspace:hide', workspaceId),
+  navigateWorkspace: (workspaceId, url) => ipcRenderer.invoke('workspace:navigate', workspaceId, url),
+  workspaceGoBack: (workspaceId) => ipcRenderer.invoke('workspace:goBack', workspaceId),
+  workspaceGoForward: (workspaceId) => ipcRenderer.invoke('workspace:goForward', workspaceId),
+  workspaceReload: (workspaceId) => ipcRenderer.invoke('workspace:reload', workspaceId),
   openZaloExtensionTool: (tool) => ipcRenderer.invoke('zalo:openExtensionTool', tool),
-  onZaloWorkspaceState: (callback) => {
+  onWorkspaceState: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, state: Parameters<typeof callback>[0]): void =>
       callback(state)
-    ipcRenderer.on('zalo:workspaceState', listener)
-    return () => ipcRenderer.removeListener('zalo:workspaceState', listener)
+    ipcRenderer.on('workspace:state', listener)
+    return () => ipcRenderer.removeListener('workspace:state', listener)
   },
   mailerGetState: () => ipcRenderer.invoke('mailer:getState'),
   mailerSaveAccount: (input) => ipcRenderer.invoke('mailer:saveAccount', input),

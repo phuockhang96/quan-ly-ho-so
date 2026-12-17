@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import {
   Database,
+  FileSearch,
   FileSpreadsheet,
   FolderKanban,
+  Globe,
   Layers,
   Mail,
   MessageCircle,
@@ -13,9 +15,9 @@ import { CustomerDetailPanel } from './components/CustomerDetailPanel'
 import { ImportView } from './components/ImportView'
 import { MailerView } from './components/mailer/MailerView'
 import { RecordsView } from './components/RecordsView'
-import { ZaloWorkspaceView } from './components/ZaloWorkspaceView'
+import { EmbeddedWorkspaceView } from './components/EmbeddedWorkspaceView'
 
-type NavTab = 'records' | 'potential' | 'mailer' | 'import' | 'batches' | 'zalo'
+type NavTab = 'records' | 'potential' | 'mailer' | 'import' | 'batches' | 'zalo' | 'facebook' | 'masothue'
 
 const NAV_ITEMS: ReadonlyArray<{
   id: NavTab
@@ -26,6 +28,8 @@ const NAV_ITEMS: ReadonlyArray<{
   { id: 'potential', label: 'Danh sách tiềm năng', icon: Star },
   { id: 'mailer', label: 'Gửi Email', icon: Mail },
   { id: 'zalo', label: 'Zalo CRM', icon: MessageCircle },
+  { id: 'facebook', label: 'Facebook', icon: Globe },
+  { id: 'masothue', label: 'Mã số thuế', icon: FileSearch },
   { id: 'import', label: 'Nhập dữ liệu', icon: FileSpreadsheet },
   { id: 'batches', label: 'Các đợt', icon: Layers }
 ]
@@ -35,7 +39,7 @@ export function App(): ReactElement {
   const [selectedSoHd, setSelectedSoHd] = useState<string | null>(null)
   const [dataVersion, setDataVersion] = useState(0)
   const [potentialCount, setPotentialCount] = useState(0)
-  const [appVersion, setAppVersion] = useState('1.2.1')
+  const [appVersion, setAppVersion] = useState('1.2.2')
 
   const bumpDataVersion = useCallback(() => {
     setDataVersion((v) => v + 1)
@@ -135,7 +139,7 @@ export function App(): ReactElement {
 
         <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
           <p className="font-medium text-foreground">Phiên bản {appVersion}</p>
-          <p className="mt-0.5 leading-snug">Hồ sơ lưu cục bộ; Zalo cần kết nối Internet.</p>
+          <p className="mt-0.5 leading-snug">Dữ liệu web lưu phiên đăng nhập riêng.</p>
         </div>
       </aside>
 
@@ -170,7 +174,31 @@ export function App(): ReactElement {
         {activeTab === 'mailer' && <MailerView />}
 
         <div className={activeTab === 'zalo' ? 'flex min-h-0 flex-1' : 'hidden'}>
-          <ZaloWorkspaceView active={activeTab === 'zalo'} />
+          <EmbeddedWorkspaceView
+            workspaceId="zalo"
+            title="Zalo CRM"
+            initialUrl="https://chat.zalo.me"
+            showZaloTools
+            active={activeTab === 'zalo'}
+          />
+        </div>
+
+        <div className={activeTab === 'facebook' ? 'flex min-h-0 flex-1' : 'hidden'}>
+          <EmbeddedWorkspaceView
+            workspaceId="facebook"
+            title="Facebook"
+            initialUrl="https://www.facebook.com"
+            active={activeTab === 'facebook'}
+          />
+        </div>
+
+        <div className={activeTab === 'masothue' ? 'flex min-h-0 flex-1' : 'hidden'}>
+          <EmbeddedWorkspaceView
+            workspaceId="masothue"
+            title="Mã số thuế"
+            initialUrl="https://masothue.com"
+            active={activeTab === 'masothue'}
+          />
         </div>
 
         {activeTab === 'import' && (

@@ -93,6 +93,11 @@ CREATE TABLE IF NOT EXISTS saved_filters (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS potential_list (
+  so_hd TEXT PRIMARY KEY REFERENCES contracts(so_hd) ON DELETE CASCADE,
+  added_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_contracts_customer_id ON contracts(customer_id);
 CREATE INDEX IF NOT EXISTS idx_contracts_status ON contracts(status);
 CREATE INDEX IF NOT EXISTS idx_contracts_last_batch_id ON contracts(last_batch_id);

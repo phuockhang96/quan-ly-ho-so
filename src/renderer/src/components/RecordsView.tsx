@@ -14,9 +14,12 @@ import {
   Download,
   FileSpreadsheet,
   Filter,
+  FolderKanban,
+  Plus,
   RotateCcw,
   Save,
   Search,
+  Star,
   Trash2,
   X
 } from 'lucide-react'
@@ -31,10 +34,13 @@ import { formatMoney } from '../lib/format'
 import { CopyButton } from './CopyButton'
 
 interface RecordsViewProps {
+  mode: 'all' | 'potential'
   dataVersion: number
   selectedSoHd: string | null
   onSelectContract: (soHd: string) => void
   onNavigateImport: () => void
+  onNavigateRecords: () => void
+  onPotentialChanged: () => void
 }
 
 const EMPTY_FILTER: ContractFilter = {
@@ -54,12 +60,18 @@ const EMPTY_FILTER: ContractFilter = {
 const columnHelper = createColumnHelper<ContractSummary>()
 
 export function RecordsView({
+  mode,
   dataVersion,
   selectedSoHd,
   onSelectContract,
-  onNavigateImport
+  onNavigateImport,
+  onNavigateRecords,
+  onPotentialChanged
 }: RecordsViewProps): ReactElement {
-  const [filter, setFilter] = useState<ContractFilter>(EMPTY_FILTER)
+  const [filter, setFilter] = useState<ContractFilter>({
+    ...EMPTY_FILTER,
+    onlyPotential: mode === 'potential'
+  })
   const [searchInput, setSearchInput] = useState('')
   const [showFilters, setShowFilters] = useState(true)
   const [contracts, setContracts] = useState<ContractSummary[]>([])
@@ -68,7 +80,8 @@ export function RecordsView({
     khuVuc: [],
     port: [],
     nganHang: [],
-    tinhTrangTacDong: []
+    tinhTrangTacDong: [],
+    potentialCount: 0
   })
   const [savedFilters, setSavedFilters] = useState<SavedFilterRecord[]>([])
   const [savingFilterName, setSavingFilterName] = useState('')
@@ -110,7 +123,7 @@ export function RecordsView({
     setLoading(true)
     setErrorMessage(null)
     window.api
-      .listContracts(filter)
+      .listContracts({ ...filter, onlyPotential: mode === 'potential' })
       .then((rows) => {
         if (!cancelled) {
           setContracts(rows)
@@ -141,8 +154,83 @@ export function RecordsView({
     return { total: contracts.length, activeCount, missingCount, totalDebt }
   }, [contracts])
 
+  const handleTogglePotential = useCallback(
+    async (soHd: string, nextVal: boolean): Promise<void> => {
+      try {
+        await window.api.setPotentialContract({ soHd, isPotential: nextVal })
+        setStatusMessage(
+          nextVal
+            ? `Đã thêm ${soHd} vào Danh sách tiềm năng.`
+            : `Đã bỏ ${soHd} khỏi Danh sách tiềm năng.`
+        )
+        onPotentialChanged()
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Không cập nhật được danh sách tiềm năng.'
+        )
+      }
+    },
+    [onPotentialChanged]
+  )
+
   const columns = useMemo(
     () => [
+      columnHelper.accessor('isPotential', {
+        id: 'potential',
+        header: 'Tiềm năng',
+        size: 122,
+        cell: (info) => {
+          const item = info.row.original
+          const active = info.getValue()
+          if (mode === 'potential') {
+            return (
+              <button
+                type="button"
+                aria-label={`Bỏ ${item.soHd} khỏi danh sách tiềm năng`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  void handleTogglePotential(item.soHd, false)
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-red-200 hover:bg-red-50 hover:text-destructive"
+              >
+                <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Bỏ chọn</span>
+              </button>
+            )
+          }
+          return (
+            <button
+              type="button"
+              aria-label={
+                active
+                  ? `Bỏ ${item.soHd} khỏi danh sách tiềm năng`
+                  : `Thêm ${item.soHd} vào danh sách tiềm năng`
+              }
+              onClick={(e) => {
+                e.stopPropagation()
+                void handleTogglePotential(item.soHd, !active)
+              }}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                active
+                  ? 'bg-emerald-50 text-accent ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100'
+                  : 'border border-border bg-background text-foreground hover:border-primary hover:bg-primary/5 hover:text-primary'
+              }`}
+            >
+              {active ? (
+                <>
+                  <Star className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
+                  <span>Đã thêm</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Thêm</span>
+                </>
+              )}
+            </button>
+          )
+        }
+      }),
       columnHelper.accessor('soHd', {
         header: 'Số HĐ',
         size: 155,
@@ -236,7 +324,7 @@ export function RecordsView({
         )
       })
     ],
-    []
+    [handleTogglePotential, mode]
   )
 
   const table = useReactTable({
@@ -259,7 +347,7 @@ export function RecordsView({
 
   const handleResetFilters = (): void => {
     setSearchInput('')
-    setFilter(EMPTY_FILTER)
+    setFilter({ ...EMPTY_FILTER, onlyPotential: mode === 'potential' })
   }
 
   const handleSaveFilter = async (): Promise<void> => {
@@ -287,7 +375,7 @@ export function RecordsView({
 
   const handleApplySavedFilter = (saved: SavedFilterRecord): void => {
     setSearchInput(saved.filter.search ?? '')
-    setFilter({ ...EMPTY_FILTER, ...saved.filter })
+    setFilter({ ...EMPTY_FILTER, ...saved.filter, onlyPotential: mode === 'potential' })
   }
 
   const handleExport = async (): Promise<void> => {
@@ -295,7 +383,10 @@ export function RecordsView({
     setErrorMessage(null)
     setStatusMessage(null)
     try {
-      const res = await window.api.exportFilteredContracts(filter)
+      const res = await window.api.exportFilteredContracts({
+        ...filter,
+        onlyPotential: mode === 'potential'
+      })
       if (!res.canceled) {
         setStatusMessage(`Đã xuất ${res.rowCount ?? 0} hồ sơ ra tệp Excel.`)
       }
@@ -658,6 +749,12 @@ export function RecordsView({
         className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2 text-xs"
       >
         <div className="flex flex-wrap items-center gap-4">
+          {mode === 'potential' && (
+            <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 font-semibold text-primary">
+              <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+              Danh sách tiềm năng
+            </span>
+          )}
           <span>
             Đang hiển thị:{' '}
             <strong className="font-semibold text-foreground tabular-nums">
@@ -708,6 +805,24 @@ export function RecordsView({
             >
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
               <span>Nhập tệp Excel đầu tiên</span>
+            </button>
+          </div>
+        ) : mode === 'potential' && facets.potentialCount === 0 && !loading ? (
+          <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card p-8 text-center">
+            <Star className="h-10 w-10 text-primary" aria-hidden="true" />
+            <h2 className="mt-3 font-heading text-lg font-semibold text-foreground">
+              Danh sách tiềm năng đang trống
+            </h2>
+            <p className="mt-1 max-w-md text-sm text-muted-foreground">
+              Tại mục Hồ sơ, nhấn nút &ldquo;+ Thêm&rdquo; ở cột Tiềm năng trên từng dòng khách hàng (hoặc trong trang chi tiết khách hàng) để đưa vào danh sách này.
+            </p>
+            <button
+              type="button"
+              onClick={onNavigateRecords}
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+            >
+              <FolderKanban className="h-4 w-4" aria-hidden="true" />
+              <span>Mở danh sách Hồ sơ để chọn</span>
             </button>
           </div>
         ) : (

@@ -141,6 +141,11 @@ function mapContractRow(row: Record<string, SqlValue>): ContractSummary {
     lastBatchId: Number(row.last_batch_id),
     lastBatchLabel: String(row.last_batch_label ?? ''),
     status: String(row.status) as ContractStatus,
+    isPotential: row.potential_added_at !== null && row.potential_added_at !== undefined,
+    potentialAddedAt:
+      row.potential_added_at !== null && row.potential_added_at !== undefined
+        ? String(row.potential_added_at)
+        : null,
     bankData: parseBankData(String(row.bank_data ?? '{}'))
   }
 }
@@ -180,8 +185,46 @@ export class RecordsRepository {
       khuVuc: distinct('khu_vuc'),
       port: distinct('port'),
       nganHang: distinct('ngan_hang'),
-      tinhTrangTacDong: distinct('tinh_trang_tac_dong')
+      tinhTrangTacDong: distinct('tinh_trang_tac_dong'),
+      potentialCount: this.countPotentialContracts()
     }
+  }
+
+  public countPotentialContracts(): number {
+    const row = queryOne<{ cnt: number }>(
+      this.appDb,
+      'SELECT COUNT(*) AS cnt FROM potential_list INNER JOIN contracts c ON c.so_hd = potential_list.so_hd'
+    )
+    return Number(row?.cnt ?? 0)
+  }
+
+  public setPotentialContract(
+    soHd: string,
+    isPotential: boolean
+  ): { soHd: string; isPotential: boolean; potentialCount: number } {
+    const exists = queryOne<{ so_hd: string }>(
+      this.appDb,
+      'SELECT so_hd FROM contracts WHERE so_hd = ?',
+      [soHd]
+    )
+    if (!exists) {
+      throw new Error('Không tìm thấy hợp đồng cần cập nhật danh sách tiềm năng.')
+    }
+    return this.appDb.runTransaction(() => {
+      if (isPotential) {
+        this.appDb.raw.run(
+          'INSERT OR IGNORE INTO potential_list (so_hd, added_at) VALUES (?, ?)',
+          [soHd, new Date().toISOString()]
+        )
+      } else {
+        this.appDb.raw.run('DELETE FROM potential_list WHERE so_hd = ?', [soHd])
+      }
+      return {
+        soHd,
+        isPotential,
+        potentialCount: this.countPotentialContracts()
+      }
+    })
   }
 
   public listContracts(filter: ContractFilter = {}): ContractSummary[] {
@@ -230,15 +273,20 @@ export class RecordsRepository {
       where.push('c.status = ?')
       params.push(filter.status)
     }
+    if (filter.onlyPotential) {
+      where.push('p.so_hd IS NOT NULL')
+    }
 
     const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
+    const orderBy = filter.onlyPotential ? 'ORDER BY p.added_at DESC, c.so_hd ASC' : 'ORDER BY c.so_hd ASC'
     const rows = queryAll(
       this.appDb,
-      `SELECT c.*, b.label AS last_batch_label
+      `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at
        FROM contracts c
        LEFT JOIN batches b ON b.id = c.last_batch_id
+       LEFT JOIN potential_list p ON p.so_hd = c.so_hd
        ${whereClause}
-       ORDER BY c.so_hd ASC`,
+       ${orderBy}`,
       params
     )
 
@@ -261,9 +309,10 @@ export class RecordsRepository {
   public getCustomerDetail(soHd: string): CustomerDetailPayload | null {
     const activeRow = queryOne(
       this.appDb,
-      `SELECT c.*, b.label AS last_batch_label
+      `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at
        FROM contracts c
        LEFT JOIN batches b ON b.id = c.last_batch_id
+       LEFT JOIN potential_list p ON p.so_hd = c.so_hd
        WHERE c.so_hd = ?`,
       [soHd]
     )
@@ -285,9 +334,10 @@ export class RecordsRepository {
 
     const contracts = queryAll(
       this.appDb,
-      `SELECT c.*, b.label AS last_batch_label
+      `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at
        FROM contracts c
        LEFT JOIN batches b ON b.id = c.last_batch_id
+       LEFT JOIN potential_list p ON p.so_hd = c.so_hd
        WHERE c.customer_id = ?
        ORDER BY c.so_hd ASC`,
       [customer.id]

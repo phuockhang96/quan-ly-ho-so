@@ -6,6 +6,8 @@ import {
   FileText,
   History,
   MessageSquareText,
+  Plus,
+  Star,
   X
 } from 'lucide-react'
 import type { CustomerDetailPayload } from '@shared/types'
@@ -19,8 +21,10 @@ import { UpdatesTab } from './detail/UpdatesTab'
 
 interface CustomerDetailPanelProps {
   soHd: string
+  dataVersion: number
   onClose: () => void
   onSelectContract: (soHd: string) => void
+  onPotentialChanged: () => void
 }
 
 type DetailTab = 'bank' | 'history' | 'updates' | 'interactions' | 'notes'
@@ -35,11 +39,14 @@ const TABS: ReadonlyArray<{ id: DetailTab; label: string; icon: typeof Building2
 
 export function CustomerDetailPanel({
   soHd,
+  dataVersion,
   onClose,
-  onSelectContract
+  onSelectContract,
+  onPotentialChanged
 }: CustomerDetailPanelProps): ReactElement {
   const [detail, setDetail] = useState<CustomerDetailPayload | null>(null)
   const [loading, setLoading] = useState(true)
+  const [togglingPotential, setTogglingPotential] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<DetailTab>('bank')
 
@@ -58,7 +65,24 @@ export function CustomerDetailPanel({
 
   useEffect(() => {
     void loadDetail()
-  }, [loadDetail])
+  }, [loadDetail, dataVersion])
+
+  const handleTogglePotential = async (): Promise<void> => {
+    if (!detail) return
+    setTogglingPotential(true)
+    try {
+      await window.api.setPotentialContract({
+        soHd: detail.activeContract.soHd,
+        isPotential: !detail.activeContract.isPotential
+      })
+      onPotentialChanged()
+      await loadDetail()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không cập nhật được danh sách tiềm năng.')
+    } finally {
+      setTogglingPotential(false)
+    }
+  }
 
   return (
     <div
@@ -138,14 +162,41 @@ export function CustomerDetailPanel({
           )}
         </div>
 
-        <button
-          type="button"
-          aria-label="Đóng chi tiết khách hàng"
-          onClick={onClose}
-          className="rounded-lg border border-border bg-card p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {detail && (
+            <button
+              type="button"
+              disabled={togglingPotential}
+              onClick={() => void handleTogglePotential()}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                detail.activeContract.isPotential
+                  ? 'bg-emerald-50 text-accent ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100'
+                  : 'border border-primary/40 bg-card text-primary hover:bg-primary/5'
+              }`}
+            >
+              {detail.activeContract.isPotential ? (
+                <>
+                  <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  <span>Đã thêm tiềm năng</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Thêm tiềm năng</span>
+                </>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            aria-label="Đóng chi tiết khách hàng"
+            onClick={onClose}
+            className="rounded-lg border border-border bg-card p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
       {detail && detail.contracts.length > 1 && (

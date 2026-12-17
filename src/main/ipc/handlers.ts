@@ -58,6 +58,17 @@ export function registerIpcHandlers(
     return repo.listContracts(filter ?? {})
   })
 
+  ipcMain.handle(
+    'contracts:setPotential',
+    (_event, params: { soHd: string; isPotential: boolean }) => {
+      return repo.setPotentialContract(params.soHd, Boolean(params.isPotential))
+    }
+  )
+
+  ipcMain.handle('contracts:potentialCount', () => {
+    return repo.countPotentialContracts()
+  })
+
   ipcMain.handle('contracts:facets', () => {
     return repo.getFilterFacets()
   })

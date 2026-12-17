@@ -179,9 +179,38 @@ describe('AppDatabase & RecordsRepository', () => {
     expect(repo.getCustomerDetail('HD-A')!.activeContract.tongNo).toBe(10000000)
     expect(repo.getCustomerDetail('HD-B')!.activeContract.status).toBe('dang_xu_ly')
 
+    // Reopen persisted DB from disk to verify atomic persistence
     appDb.close()
     appDb = await AppDatabase.open(path.join(tmpDir, 'userData'))
     repo = new RecordsRepository(appDb)
     expect(repo.listContracts()).toHaveLength(2)
+  })
+
+  it('adds, filters, counts, and removes contracts in the potential list', async () => {
+    const f1 = path.join(tmpDir, 'p1.xlsx')
+    await createBatchXlsx(f1, [
+      { 'SỐ HĐ': 'HD-P1', 'TÊN KH': 'Khách Tiềm Năng 1', 'TỔNG NỢ': 8000000, DPD: 15 },
+      { 'SỐ HĐ': 'HD-P2', 'TÊN KH': 'Khách Thường 2', 'TỔNG NỢ': 5000000, DPD: 40 }
+    ])
+    await importExcelBatch(appDb, { filePath: f1, label: 'Tháng 01/2027' })
+
+    expect(repo.countPotentialContracts()).toBe(0)
+    expect(repo.listContracts({ onlyPotential: true })).toHaveLength(0)
+
+    const added = repo.setPotentialContract('HD-P1', true)
+    expect(added.isPotential).toBe(true)
+    expect(added.potentialCount).toBe(1)
+    expect(repo.getFilterFacets().potentialCount).toBe(1)
+
+    const potentialRows = repo.listContracts({ onlyPotential: true })
+    expect(potentialRows).toHaveLength(1)
+    expect(potentialRows[0].soHd).toBe('HD-P1')
+    expect(potentialRows[0].isPotential).toBe(true)
+    expect(repo.getCustomerDetail('HD-P1')!.activeContract.isPotential).toBe(true)
+
+    const removed = repo.setPotentialContract('HD-P1', false)
+    expect(removed.isPotential).toBe(false)
+    expect(removed.potentialCount).toBe(0)
+    expect(repo.listContracts({ onlyPotential: true })).toHaveLength(0)
   })
 })

@@ -1,7 +1,7 @@
 {
   "name": "quan-ly-ho-so",
   "productName": "Quan Ly Ho So",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Ứng dụng quản lý hồ sơ khách hàng offline cho Windows",
   "main": "./out/main/index.js",
   "author": "WELLCOM",

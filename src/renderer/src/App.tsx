@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
-import { Database, FileSpreadsheet, FolderKanban, Layers } from 'lucide-react'
+import { Database, FileSpreadsheet, FolderKanban, Layers, Star } from 'lucide-react'
 import { BatchesView } from './components/BatchesView'
 import { CustomerDetailPanel } from './components/CustomerDetailPanel'
 import { ImportView } from './components/ImportView'
 import { RecordsView } from './components/RecordsView'
 
-type NavTab = 'records' | 'import' | 'batches'
+type NavTab = 'records' | 'potential' | 'import' | 'batches'
 
 const NAV_ITEMS: ReadonlyArray<{
   id: NavTab
@@ -13,6 +13,7 @@ const NAV_ITEMS: ReadonlyArray<{
   icon: typeof FolderKanban
 }> = [
   { id: 'records', label: 'Hồ sơ', icon: FolderKanban },
+  { id: 'potential', label: 'Danh sách tiềm năng', icon: Star },
   { id: 'import', label: 'Nhập dữ liệu', icon: FileSpreadsheet },
   { id: 'batches', label: 'Các đợt', icon: Layers }
 ]
@@ -21,7 +22,8 @@ export function App(): ReactElement {
   const [activeTab, setActiveTab] = useState<NavTab>('records')
   const [selectedSoHd, setSelectedSoHd] = useState<string | null>(null)
   const [dataVersion, setDataVersion] = useState(0)
-  const [appVersion, setAppVersion] = useState('1.0.0')
+  const [potentialCount, setPotentialCount] = useState(0)
+  const [appVersion, setAppVersion] = useState('1.0.3')
 
   const bumpDataVersion = useCallback(() => {
     setDataVersion((v) => v + 1)
@@ -33,6 +35,13 @@ export function App(): ReactElement {
       .then((info) => setAppVersion(info.version))
       .catch(() => {})
   }, [])
+
+  useEffect(() => {
+    void window.api
+      .getPotentialCount()
+      .then((cnt) => setPotentialCount(cnt))
+      .catch(() => {})
+  }, [dataVersion])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -56,7 +65,7 @@ export function App(): ReactElement {
       {/* Sidebar */}
       <aside
         aria-label="Điều hướng chính"
-        className="flex w-56 shrink-0 flex-col border-r border-border bg-card"
+        className="flex w-60 shrink-0 flex-col border-r border-border bg-card"
       >
         <div className="flex items-center gap-2.5 border-b border-border px-4 py-4">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
@@ -74,6 +83,7 @@ export function App(): ReactElement {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isActive = activeTab === item.id
+            const showBadge = item.id === 'potential' && potentialCount > 0
             return (
               <button
                 key={item.id}
@@ -81,18 +91,31 @@ export function App(): ReactElement {
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
                   setActiveTab(item.id)
-                  if (item.id !== 'records') {
+                  if (item.id !== 'records' && item.id !== 'potential') {
                     setSelectedSoHd(null)
                   }
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors duration-150 ${
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors duration-150 ${
                   isActive
                     ? 'bg-primary text-primary-foreground shadow-sm'
                     : 'text-foreground hover:bg-muted'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {showBadge && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                      isActive
+                        ? 'bg-white/20 text-primary-foreground'
+                        : 'bg-primary/10 text-primary'
+                    }`}
+                  >
+                    {potentialCount}
+                  </span>
+                )}
               </button>
             )
           })}
@@ -108,10 +131,27 @@ export function App(): ReactElement {
       <main id="main-content" className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         {activeTab === 'records' && (
           <RecordsView
+            key="records"
+            mode="all"
             dataVersion={dataVersion}
             selectedSoHd={selectedSoHd}
             onSelectContract={setSelectedSoHd}
             onNavigateImport={() => setActiveTab('import')}
+            onNavigateRecords={() => setActiveTab('records')}
+            onPotentialChanged={bumpDataVersion}
+          />
+        )}
+
+        {activeTab === 'potential' && (
+          <RecordsView
+            key="potential"
+            mode="potential"
+            dataVersion={dataVersion}
+            selectedSoHd={selectedSoHd}
+            onSelectContract={setSelectedSoHd}
+            onNavigateImport={() => setActiveTab('import')}
+            onNavigateRecords={() => setActiveTab('records')}
+            onPotentialChanged={bumpDataVersion}
           />
         )}
 
@@ -140,8 +180,10 @@ export function App(): ReactElement {
         {selectedSoHd && (
           <CustomerDetailPanel
             soHd={selectedSoHd}
+            dataVersion={dataVersion}
             onClose={() => setSelectedSoHd(null)}
             onSelectContract={setSelectedSoHd}
+            onPotentialChanged={bumpDataVersion}
           />
         )}
       </main>

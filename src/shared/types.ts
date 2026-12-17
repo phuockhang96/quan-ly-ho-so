@@ -36,6 +36,8 @@ export interface ContractSummary {
   lastBatchId: number
   lastBatchLabel: string
   status: ContractStatus
+  isPotential: boolean
+  potentialAddedAt: string | null
   bankData: BankData
 }
 
@@ -102,6 +104,7 @@ export interface ContractFilter {
   nganHang?: string | null
   tinhTrangTacDong?: string | null
   status?: ContractStatus | 'all'
+  onlyPotential?: boolean
 }
 
 export interface FilterFacetOptions {
@@ -110,6 +113,7 @@ export interface FilterFacetOptions {
   port: string[]
   nganHang: string[]
   tinhTrangTacDong: string[]
+  potentialCount: number
 }
 
 export interface CustomerDetailPayload {
@@ -180,6 +184,11 @@ export interface DesktopApi {
     columnMapping?: Record<string, BankColumn | null>
   }) => Promise<ImportExecutionResult>
   listContracts: (filter: ContractFilter) => Promise<ContractSummary[]>
+  setPotentialContract: (params: {
+    soHd: string
+    isPotential: boolean
+  }) => Promise<{ soHd: string; isPotential: boolean; potentialCount: number }>
+  getPotentialCount: () => Promise<number>
   getFilterFacets: () => Promise<FilterFacetOptions>
   getCustomerDetail: (soHd: string) => Promise<CustomerDetailPayload | null>
   saveCustomerUpdate: (params: {

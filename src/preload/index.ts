@@ -6,6 +6,8 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   inspectExcelFile: (filePath) => ipcRenderer.invoke('import:inspectExcel', filePath),
   importExcelFile: (params) => ipcRenderer.invoke('import:execute', params),
   listContracts: (filter) => ipcRenderer.invoke('contracts:list', filter),
+  setPotentialContract: (params) => ipcRenderer.invoke('contracts:setPotential', params),
+  getPotentialCount: () => ipcRenderer.invoke('contracts:potentialCount'),
   getFilterFacets: () => ipcRenderer.invoke('contracts:facets'),
   getCustomerDetail: (soHd) => ipcRenderer.invoke('customers:detail', soHd),
   saveCustomerUpdate: (params) => ipcRenderer.invoke('customers:saveUpdate', params),

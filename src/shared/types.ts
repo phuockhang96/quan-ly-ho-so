@@ -177,6 +177,13 @@ export interface ExportResult {
   rowCount?: number
 }
 
+export interface OpenZaloWorkspaceResult {
+  opened: true
+  extensionVersion: string
+}
+
+export type ZaloExtensionTool = 'dashboard' | 'settings' | 'analytics'
+
 export interface DesktopApi extends MailerApi {
   selectExcelFile: () => Promise<string | null>
   inspectExcelFile: (filePath: string) => Promise<HeaderInspectionResult>
@@ -214,4 +221,6 @@ export interface DesktopApi extends MailerApi {
   listBatches: () => Promise<BatchRecord[]>
   deleteBatch: (batchId: number) => Promise<void>
   getAppInfo: () => Promise<{ userDataPath: string; version: string }>
+  openZaloWorkspace: (url?: string) => Promise<OpenZaloWorkspaceResult>
+  openZaloExtensionTool: (tool: ZaloExtensionTool) => Promise<OpenZaloWorkspaceResult>
 }

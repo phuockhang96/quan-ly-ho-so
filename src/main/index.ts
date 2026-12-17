@@ -1,12 +1,19 @@
 import path from 'node:path'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import { AppDatabase } from './db/database'
 import { registerIpcHandlers } from './ipc/handlers'
 import type { MailerCoordinator } from './mailer/mailerService'
+import { ZaloWorkspace } from './zalo/workspace'
 
 let mainWindow: BrowserWindow | null = null
 let appDb: AppDatabase | null = null
 let mailerCoordinator: MailerCoordinator | null = null
+const zaloWorkspace = new ZaloWorkspace()
+
+ipcMain.handle('zalo:openWorkspace', (_event, url?: string) => zaloWorkspace.open(url))
+ipcMain.handle('zalo:openExtensionTool', (_event, tool: 'dashboard' | 'settings' | 'analytics') =>
+  zaloWorkspace.openExtensionTool(tool)
+)
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({

@@ -27,6 +27,8 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   listBatches: () => ipcRenderer.invoke('batches:list'),
   deleteBatch: (batchId) => ipcRenderer.invoke('batches:delete', batchId),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
+  openZaloWorkspace: (url) => ipcRenderer.invoke('zalo:openWorkspace', url),
+  openZaloExtensionTool: (tool) => ipcRenderer.invoke('zalo:openExtensionTool', tool),
   mailerGetState: () => ipcRenderer.invoke('mailer:getState'),
   mailerSaveAccount: (input) => ipcRenderer.invoke('mailer:saveAccount', input),
   mailerToggleAccount: (params) => ipcRenderer.invoke('mailer:toggleAccount', params),

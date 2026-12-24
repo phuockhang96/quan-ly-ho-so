@@ -18,9 +18,6 @@ jobs:
           - os: windows-latest
             bundle: nsis
             path: rust-app/src-tauri/target/release/bundle/nsis/*.exe
-          - os: macos-15
-            bundle: dmg
-            path: rust-app/src-tauri/target/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "build:win": "npm run build && electron-builder --win --x64 --config electron-builder.yml"
+    "build:win": "npm run build && electron-builder --win --x64 --config electron-builder.yml --publish never"
   },
   "dependencies": {
     "@fontsource/outfit": "^5.2.5",

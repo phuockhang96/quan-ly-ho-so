@@ -135,7 +135,7 @@ export class EmbeddedWorkspaceManager {
       }
       return filled;
     })()`
-    const filled = await contents.executeJavaScript<number>(script, true)
+    const filled = await contents.executeJavaScript(script, true) as number
     if (filled === 0) throw new Error('Không tìm thấy ô nhập trên trang. Hãy tải lại trang hoặc nhập thủ công.')
     return filled
   }

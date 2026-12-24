@@ -1,8 +1,8 @@
 {
   "name": "quan-ly-ho-so",
   "productName": "Quan Ly Ho So",
-  "version": "1.2.3",
-  "description": "Ứng dụng quản lý hồ sơ khách hàng, Email và workspace Zalo CRM, Facebook, Mã số thuế cho Windows",
+  "version": "1.2.4",
+  "description": "Ứng dụng quản lý hồ sơ khách hàng, Email và workspace Zalo CRM, Facebook, GDT, mã số thuế, BHYT cho Windows",
   "main": "./out/main/index.js",
   "author": "WELLCOM",
   "private": true,

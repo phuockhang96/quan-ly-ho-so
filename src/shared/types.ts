@@ -184,6 +184,61 @@ export interface OpenZaloWorkspaceResult {
 
 export type ZaloExtensionTool = 'dashboard' | 'settings' | 'analytics'
 
+export type LookupModule = 'gdt' | 'mst' | 'bhyt'
+export type LookupStatus = 'wait' | 'retry' | 'done'
+
+export interface LookupRecord {
+  id: number
+  module: LookupModule
+  subjectKey: string
+  subjectName: string | null
+  birthDate: string | null
+  resultPrimary: string | null
+  resultSecondary: string | null
+  extraInfo: string | null
+  status: LookupStatus
+  createdAt: string
+  fetchedAt: string | null
+}
+
+export interface LookupHistoryRecord {
+  id: number
+  recordId: number
+  attemptNo: number
+  resultPrimary: string | null
+  resultSecondary: string | null
+  extraInfo: string | null
+  fetchedAt: string
+}
+
+export interface LookupStats {
+  total: number
+  pending: number
+  retry: number
+  done: number
+}
+
+export interface LookupImportResult {
+  totalRows: number
+  added: number
+  updated: number
+  skipped: number
+}
+
+export interface LookupSubjectInput {
+  module: LookupModule
+  subjectKey: string
+  subjectName?: string | null
+  birthDate?: string | null
+}
+
+export interface SaveLookupResultInput {
+  recordId: number
+  resultPrimary: string
+  resultSecondary?: string | null
+  extraInfo?: string | null
+}
+
 export interface ZaloWorkspaceBounds {
   x: number
   y: number
@@ -201,7 +256,7 @@ export interface EmbeddedWorkspaceState {
   error?: string
 }
 
-export type EmbeddedWorkspaceId = 'zalo' | 'facebook' | 'masothue'
+export type EmbeddedWorkspaceId = 'zalo' | 'facebook' | 'masothue' | 'gdt' | 'bhyt'
 
 export interface DesktopApi extends MailerApi {
   selectExcelFile: () => Promise<string | null>
@@ -248,5 +303,16 @@ export interface DesktopApi extends MailerApi {
   workspaceGoForward: (workspaceId: EmbeddedWorkspaceId) => Promise<void>
   workspaceReload: (workspaceId: EmbeddedWorkspaceId) => Promise<void>
   openZaloExtensionTool: (tool: ZaloExtensionTool) => Promise<OpenZaloWorkspaceResult>
+  listLookupRecords: (module: LookupModule) => Promise<LookupRecord[]>
+  getLookupStats: (module: LookupModule) => Promise<LookupStats>
+  addLookupSubject: (input: LookupSubjectInput) => Promise<LookupRecord>
+  saveLookupResult: (input: SaveLookupResultInput) => Promise<LookupRecord>
+  retryLookupRecord: (recordId: number) => Promise<LookupRecord>
+  deleteLookupRecord: (recordId: number) => Promise<void>
+  getLookupHistory: (recordId: number) => Promise<LookupHistoryRecord[]>
+  importLookupXlsx: (module: LookupModule) => Promise<LookupImportResult | null>
+  importLookupDatabase: (module: LookupModule) => Promise<LookupImportResult | null>
+  exportLookupXlsx: (module: LookupModule) => Promise<{ canceled: boolean; filePath?: string; rowCount?: number }>
+  fillLookupForm: (input: LookupSubjectInput) => Promise<number>
   onWorkspaceState: (callback: (state: EmbeddedWorkspaceState) => void) => () => void
 }

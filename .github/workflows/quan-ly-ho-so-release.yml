@@ -1,0 +1,51 @@
+name: Quan Ly Ho So Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build Windows installers
+        run: npm run build:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quan-ly-ho-so-windows
+          path: |
+            dist/QuanLyHoSo-Setup-*.exe
+            dist/QuanLyHoSo-Portable-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: quan-ly-ho-so-windows
+          path: release-assets
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/*.exe \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Quan Ly Ho So $GITHUB_REF_NAME" \
+            --notes "Bản Quản Lý Hồ Sơ tích hợp hàng đợi tra cứu GDT, mã số thuế và BHYT. CAPTCHA được người dùng thao tác trực tiếp trên trang tra cứu."

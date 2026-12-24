@@ -6,10 +6,14 @@ import type { SaveMailAccountInput, SendMode } from '@shared/mailerTypes'
 import type {
   ContractFilter,
   CreateInteractionInput,
+  LookupModule,
+  LookupSubjectInput,
+  SaveLookupResultInput,
   UpdateInteractionInput
 } from '@shared/types'
 import type { AppDatabase } from '../db/database'
 import { RecordsRepository } from '../db/repository'
+import { LookupRepository } from '../lookups/repository'
 import { exportContractsToExcel } from '../import/exporter'
 import { importExcelBatch, inspectExcelFile } from '../import/importer'
 import { ImapBounceChecker } from '../mailer/bounceChecker'
@@ -26,6 +30,7 @@ export function registerIpcHandlers(
   getMainWindow: () => BrowserWindow | null
 ): MailerCoordinator {
   const repo = new RecordsRepository(appDb)
+  const lookupRepo = new LookupRepository(appDb)
   const mailerVault = new FileCredentialVault(appDb.userDataDir, safeStorage)
   const mailerStore = new MailerConfigStore(appDb.userDataDir)
   const bounceChecker = new ImapBounceChecker(mailerVault)
@@ -204,6 +209,53 @@ export function registerIpcHandlers(
       userDataPath: app.getPath('userData'),
       version: app.getVersion()
     }
+  })
+
+  ipcMain.handle('lookups:list', (_event, module: LookupModule) => lookupRepo.list(module))
+  ipcMain.handle('lookups:stats', (_event, module: LookupModule) => lookupRepo.stats(module))
+  ipcMain.handle('lookups:add', (_event, input: LookupSubjectInput) => lookupRepo.add(input))
+  ipcMain.handle('lookups:saveResult', (_event, input: SaveLookupResultInput) =>
+    lookupRepo.saveResult(input)
+  )
+  ipcMain.handle('lookups:retry', (_event, recordId: number) => lookupRepo.retry(recordId))
+  ipcMain.handle('lookups:delete', (_event, recordId: number) => lookupRepo.delete(recordId))
+  ipcMain.handle('lookups:history', (_event, recordId: number) => lookupRepo.history(recordId))
+
+  ipcMain.handle('lookups:importXlsx', async (_event, module: LookupModule) => {
+    const win = getMainWindow()
+    const options = {
+      title: 'Chọn bảng tính tra cứu cũ',
+      properties: ['openFile'] as Array<'openFile'>,
+      filters: [{ name: 'Bảng tính Excel', extensions: ['xlsx'] }]
+    }
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return null
+    return lookupRepo.importXlsx(module, result.filePaths[0])
+  })
+
+  ipcMain.handle('lookups:importDatabase', async (_event, module: LookupModule) => {
+    const win = getMainWindow()
+    const options = {
+      title: 'Chọn database SQLite của ứng dụng cũ',
+      properties: ['openFile'] as Array<'openFile'>,
+      filters: [{ name: 'Database SQLite', extensions: ['db', 'sqlite', 'sqlite3'] }]
+    }
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return null
+    return lookupRepo.importLegacyDatabase(module, result.filePaths[0])
+  })
+
+  ipcMain.handle('lookups:exportXlsx', async (_event, module: LookupModule) => {
+    const win = getMainWindow()
+    const options = {
+      title: 'Xuất kết quả tra cứu',
+      defaultPath: `ket-qua-${module}-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      filters: [{ name: 'Bảng tính Excel', extensions: ['xlsx'] }]
+    }
+    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    if (result.canceled || !result.filePath) return { canceled: true }
+    const rowCount = await lookupRepo.exportXlsx(module, result.filePath)
+    return { canceled: false, filePath: result.filePath, rowCount }
   })
 
   // ------------------------------------------------------------------

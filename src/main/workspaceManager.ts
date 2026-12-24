@@ -5,6 +5,7 @@ import { app, session, WebContentsView, type BrowserWindow, type Session } from 
 import type {
   EmbeddedWorkspaceId,
   EmbeddedWorkspaceState,
+  LookupSubjectInput,
   OpenZaloWorkspaceResult,
   ZaloExtensionTool,
   ZaloWorkspaceBounds
@@ -86,6 +87,57 @@ export class EmbeddedWorkspaceManager {
     if (validId === 'zalo') await this.ensureExtensionLoaded()
     const { entry } = this.getOrCreateEntry(validId)
     await this.loadTarget(validId, entry, targetUrl)
+  }
+
+  public async fillLookupForm(input: LookupSubjectInput): Promise<number> {
+    const workspaceId: EmbeddedWorkspaceId =
+      input.module === 'mst' ? 'masothue' : input.module
+    const config = WORKSPACE_CONFIGS[workspaceId]
+    const { entry } = this.getOrCreateEntry(workspaceId)
+    const contents = entry.view.webContents
+    if (contents.isDestroyed()) throw new Error('Trang tra cứu đã đóng.')
+    if (contents.isLoadingMainFrame()) {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          contents.removeListener('did-stop-loading', onStop)
+          reject(new Error('Trang tra cứu tải quá lâu.'))
+        }, 30000)
+        const onStop = (): void => {
+          clearTimeout(timeout)
+          resolve()
+        }
+        contents.once('did-stop-loading', onStop)
+      })
+    }
+    if (!isAllowedWorkspaceUrl(workspaceId, contents.getURL())) {
+      await this.loadTarget(workspaceId, entry, config.initialUrl)
+    }
+
+    const key = JSON.stringify(input.subjectKey.trim())
+    const name = JSON.stringify(input.subjectName ?? '')
+    const birthDate = JSON.stringify(input.birthDate ?? '')
+    const fields = input.module === 'gdt'
+      ? [["input[name='mst'], #mst", key]]
+      : input.module === 'mst'
+        ? [["#search", key]]
+        : [["#txtHoTen", name], ["#txtNgaySinh", birthDate], ["#txtMaThe", key]]
+    const fieldsJson = JSON.stringify(fields)
+    const script = `(() => {
+      const fields = ${fieldsJson};
+      let filled = 0;
+      for (const [selector, value] of fields) {
+        const element = document.querySelector(selector);
+        if (!element) continue;
+        element.value = value;
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+        element.dispatchEvent(new Event('change', { bubbles: true }));
+        filled++;
+      }
+      return filled;
+    })()`
+    const filled = await contents.executeJavaScript<number>(script, true)
+    if (filled === 0) throw new Error('Không tìm thấy ô nhập trên trang. Hãy tải lại trang hoặc nhập thủ công.')
+    return filled
   }
 
   public async openExtensionTool(tool: ZaloExtensionTool): Promise<OpenZaloWorkspaceResult> {

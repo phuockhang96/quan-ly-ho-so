@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import {
   Database,
+  ClipboardList,
   FileSearch,
   FileSpreadsheet,
   FolderKanban,
@@ -16,8 +17,9 @@ import { ImportView } from './components/ImportView'
 import { MailerView } from './components/mailer/MailerView'
 import { RecordsView } from './components/RecordsView'
 import { EmbeddedWorkspaceView } from './components/EmbeddedWorkspaceView'
+import { LookupView } from './components/LookupView'
 
-type NavTab = 'records' | 'potential' | 'mailer' | 'import' | 'batches' | 'zalo' | 'facebook' | 'masothue'
+type NavTab = 'records' | 'potential' | 'lookups' | 'mailer' | 'import' | 'batches' | 'zalo' | 'facebook' | 'masothue'
 
 const NAV_ITEMS: ReadonlyArray<{
   id: NavTab
@@ -26,6 +28,7 @@ const NAV_ITEMS: ReadonlyArray<{
 }> = [
   { id: 'records', label: 'Hồ sơ', icon: FolderKanban },
   { id: 'potential', label: 'Danh sách tiềm năng', icon: Star },
+  { id: 'lookups', label: 'Tra cứu GDT / MST / BHYT', icon: ClipboardList },
   { id: 'mailer', label: 'Gửi Email', icon: Mail },
   { id: 'zalo', label: 'Zalo CRM', icon: MessageCircle },
   { id: 'facebook', label: 'Facebook', icon: Globe },
@@ -39,7 +42,7 @@ export function App(): ReactElement {
   const [selectedSoHd, setSelectedSoHd] = useState<string | null>(null)
   const [dataVersion, setDataVersion] = useState(0)
   const [potentialCount, setPotentialCount] = useState(0)
-  const [appVersion, setAppVersion] = useState('1.2.3')
+  const [appVersion, setAppVersion] = useState('1.2.4')
 
   const bumpDataVersion = useCallback(() => {
     setDataVersion((v) => v + 1)
@@ -172,6 +175,8 @@ export function App(): ReactElement {
         )}
 
         {activeTab === 'mailer' && <MailerView />}
+
+        {activeTab === 'lookups' && <LookupView />}
 
         <div className={activeTab === 'zalo' ? 'flex min-h-0 flex-1' : 'hidden'}>
           <EmbeddedWorkspaceView

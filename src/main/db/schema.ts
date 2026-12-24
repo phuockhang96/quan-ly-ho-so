@@ -104,6 +104,31 @@ CREATE TABLE IF NOT EXISTS potential_list (
   added_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS lookup_records (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  module TEXT NOT NULL CHECK(module IN ('gdt', 'mst', 'bhyt')),
+  subject_key TEXT NOT NULL,
+  subject_name TEXT,
+  birth_date TEXT,
+  result_primary TEXT,
+  result_secondary TEXT,
+  extra_info TEXT,
+  status TEXT NOT NULL DEFAULT 'wait' CHECK(status IN ('wait', 'retry', 'done')),
+  created_at TEXT NOT NULL,
+  fetched_at TEXT,
+  UNIQUE(module, subject_key)
+);
+
+CREATE TABLE IF NOT EXISTS lookup_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  record_id INTEGER NOT NULL REFERENCES lookup_records(id) ON DELETE CASCADE,
+  attempt_no INTEGER NOT NULL,
+  result_primary TEXT,
+  result_secondary TEXT,
+  extra_info TEXT,
+  fetched_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_contracts_customer_id ON contracts(customer_id);
 CREATE INDEX IF NOT EXISTS idx_contracts_status ON contracts(status);
 CREATE INDEX IF NOT EXISTS idx_contracts_last_batch_id ON contracts(last_batch_id);
@@ -118,4 +143,6 @@ CREATE INDEX IF NOT EXISTS idx_updates_customer_id ON customer_updates(customer_
 CREATE INDEX IF NOT EXISTS idx_notes_customer_id ON notes(customer_id);
 CREATE INDEX IF NOT EXISTS idx_attachments_customer_id ON attachments(customer_id);
 CREATE INDEX IF NOT EXISTS idx_interactions_so_hd ON interactions(so_hd);
+CREATE INDEX IF NOT EXISTS idx_lookup_records_module_status ON lookup_records(module, status);
+CREATE INDEX IF NOT EXISTS idx_lookup_history_record_id ON lookup_history(record_id);
 `

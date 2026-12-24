@@ -37,6 +37,22 @@ export const WORKSPACE_CONFIGS: Readonly<Record<EmbeddedWorkspaceId, WorkspaceCo
     allowedHosts: ['masothue.com'],
     authHosts: [],
     allowExtensionProtocol: false
+  },
+  gdt: {
+    initialUrl: 'https://tracuunnt.gdt.gov.vn/tcnnt/mstcn.jsp',
+    partition: 'persist:gdt-workspace',
+    title: 'Tra cứu GDT',
+    allowedHosts: ['gdt.gov.vn'],
+    authHosts: [],
+    allowExtensionProtocol: false
+  },
+  bhyt: {
+    initialUrl: 'https://baohiemxahoi.gov.vn/tracuu/Pages/tra-cuu-thoi-han-su-dung-the-bhyt.aspx',
+    partition: 'persist:bhyt-workspace',
+    title: 'Tra cứu BHYT',
+    allowedHosts: ['baohiemxahoi.gov.vn'],
+    authHosts: [],
+    allowExtensionProtocol: false
   }
 }
 

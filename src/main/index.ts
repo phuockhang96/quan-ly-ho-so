@@ -3,7 +3,7 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import { AppDatabase } from './db/database'
 import { registerIpcHandlers } from './ipc/handlers'
 import type { MailerCoordinator } from './mailer/mailerService'
-import type { EmbeddedWorkspaceId } from '@shared/types'
+import type { EmbeddedWorkspaceId, LookupSubjectInput } from '@shared/types'
 import { EmbeddedWorkspaceManager } from './workspaceManager'
 
 let mainWindow: BrowserWindow | null = null
@@ -35,6 +35,9 @@ ipcMain.handle('workspace:reload', (_event, workspaceId: EmbeddedWorkspaceId) =>
 )
 ipcMain.handle('zalo:openExtensionTool', (_event, tool: 'dashboard' | 'settings' | 'analytics') =>
   workspaceManager.openExtensionTool(tool)
+)
+ipcMain.handle('lookups:fillForm', (_event, input: LookupSubjectInput) =>
+  workspaceManager.fillLookupForm(input)
 )
 
 function createWindow(): void {

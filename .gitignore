@@ -28,3 +28,8 @@ coverage/
 *.log
 npm-debug.log*
 *.tsbuildinfo
+
+# Rust and Tauri build outputs
+target/
+**/target/
+**/gen/

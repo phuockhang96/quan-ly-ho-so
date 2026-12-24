@@ -1,0 +1,26 @@
+[package]
+name = "wellcom-lookup"
+version = "0.1.0"
+description = "Integrated GDT, MST and BHYT lookup desktop app"
+authors = ["WELLCOM"]
+edition = "2021"
+
+[lib]
+name = "wellcom_lookup_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+calamine = "0.40"
+chrono = { version = "0.4", features = ["serde"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+rust_xlsxwriter = "0.107"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.13.1", features = ["unstable"] }
+tauri-plugin-dialog = "2.4"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+unicode-normalization = "0.1"
+url = "2"

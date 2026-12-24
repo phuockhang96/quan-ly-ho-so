@@ -99,6 +99,8 @@ pub fn run() {
                     .focused(true)
                     .on_navigation(|url| {
                         url.scheme() == "tauri"
+                            || (url.scheme() == "http"
+                                && url.host_str() == Some("tauri.localhost"))
                             || (cfg!(debug_assertions)
                                 && matches!(url.host_str(), Some("localhost" | "127.0.0.1")))
                     });

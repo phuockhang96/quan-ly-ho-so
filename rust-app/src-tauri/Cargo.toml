@@ -1,6 +1,6 @@
 [package]
 name = "wellcom-lookup"
-version = "0.1.2"
+version = "0.1.3"
 description = "Integrated GDT, MST and BHYT lookup desktop app"
 authors = ["WELLCOM"]
 edition = "2021"

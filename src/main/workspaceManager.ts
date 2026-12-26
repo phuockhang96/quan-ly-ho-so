@@ -88,7 +88,6 @@ export class EmbeddedWorkspaceManager {
 
   public setWorkspaceVisible(workspaceId: EmbeddedWorkspaceId, visible: boolean): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
-    if (this.activeWorkspaceId !== validId) return
     const entry = this.entries.get(validId)
     if (!entry || entry.view.webContents.isDestroyed()) return
     entry.view.setVisible(visible)
@@ -134,8 +133,13 @@ export class EmbeddedWorkspaceManager {
       throw new Error('Loại tra cứu không hợp lệ.')
     }
     const id = module === 'mst' ? 'masothue' : module
-    const contents = this.entries.get(id)?.view.webContents
-    if (this.activeWorkspaceId !== id || !contents || contents.isDestroyed()) {
+    let entry = this.entries.get(id)
+    if (module === 'mst' && (!entry || entry.view.webContents.isDestroyed())) {
+      entry = this.getOrCreateEntry(id).entry
+      entry.view.setVisible(false)
+    }
+    const contents = entry?.view.webContents
+    if ((module !== 'mst' && this.activeWorkspaceId !== id) || !contents || contents.isDestroyed()) {
       throw new Error('Hãy mở trang tra cứu trước khi điền hồ sơ.')
     }
     return contents

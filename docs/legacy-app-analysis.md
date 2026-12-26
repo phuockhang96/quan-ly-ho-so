@@ -16,6 +16,8 @@ Trong **Tra cứu GDT / MST / BHYT**, chọn công cụ rồi bấm **Nhập ZIP
 
 Trước khi nhập một danh sách mới, có thể bấm **Xóa toàn bộ danh sách** trong tab hiện tại. Ứng dụng hỏi xác nhận, tạo bản sao lưu rồi xóa hồ sơ và lịch sử của riêng tab đó.
 
+Sau mỗi đợt nhập ở tab **Hồ sơ**, ứng dụng lọc CCCD có đúng 9 chữ số từ hợp đồng thuộc đợt vừa nhập, rồi tự thêm các mã mới vào hàng đợi **Mã số thuế**. Mã đã có trong hàng đợi được giữ nguyên để tránh tạo trùng. Bấm **Chạy tự động** trong tab Mã số thuế để bắt đầu tra cứu.
+
 ## Tra cứu và lưu kết quả
 
 - **GDT** nhận MST hoặc ID. Chọn **Điền hồ sơ tiếp theo**, nhập CAPTCHA trên trang rồi gửi tra cứu. Ứng dụng tự theo dõi trang và mở kết quả trong biểu mẫu để kiểm tra. Chọn **Lưu và điền hồ sơ tiếp** để chuyển sang mã sau. Nếu có nhiều dòng kết quả, dùng **Nhập tay** để chọn đúng thông tin.

@@ -70,7 +70,9 @@ export function registerIpcHandlers(
       if (!params?.filePath || !fs.existsSync(params.filePath)) {
         throw new Error('Không tìm thấy tệp Excel cần nhập.')
       }
-      return importExcelBatch(appDb, params)
+      const result = await importExcelBatch(appDb, params)
+      const mstLookup = lookupRepo.addNineDigitCccdsFromBatch(result.batchId)
+      return { ...result, mstLookup }
     }
   )
 

@@ -322,6 +322,11 @@ export function ImportView({ onImportComplete, onGoToRecords }: ImportViewProps)
               </div>
             </div>
 
+            {result.mstLookup && <p className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-900">
+              Đã lọc CCCD gồm đúng 9 chữ số từ đợt này và đưa vào hàng đợi Mã số thuế: {result.mstLookup.addedCount.toLocaleString('vi-VN')} mã mới, {result.mstLookup.existingCount.toLocaleString('vi-VN')} mã đã có.
+              {result.mstLookup.candidateCount === 0 ? ' Không tìm thấy CCCD 9 chữ số hợp lệ.' : ' Bấm “Chạy tự động” trong tab Mã số thuế để tra cứu.'}
+            </p>}
+
             {result.errors.length > 0 && (
               <div className="rounded-lg border border-red-200 bg-red-50/70 p-3">
                 <p className="text-xs font-semibold text-destructive">

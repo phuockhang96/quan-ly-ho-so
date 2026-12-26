@@ -155,6 +155,11 @@ export interface ImportExecutionResult {
   markedMissingCount: number
   errorCount: number
   errors: ImportRowError[]
+  mstLookup?: {
+    candidateCount: number
+    addedCount: number
+    existingCount: number
+  }
 }
 
 export interface CreateInteractionInput {

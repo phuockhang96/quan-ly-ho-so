@@ -115,8 +115,11 @@ export async function readLookup(
 }
 async function readMst(contents: Electron.WebContents, subjectKey: string): Promise<LookupDraft | 'pause' | null> {
   const result = await onPage<LookupDraft | 'pause' | null>(contents, 'mst', `
-    if (document.querySelector('#search')?.value.trim() !== ${JSON.stringify(subjectKey)}) return null
     if (/attention required|cloudflare|verify you are human/i.test(document.title + ' ' + (document.body?.innerText || '').slice(0, 500))) return 'pause'
+    const detailId = location.pathname.match(/^\\/(\\d{9,14})(?:-|\\/|$)/)?.[1]
+    if (detailId && /masothue|mã số thuế/i.test(document.title)) return { resultPrimary: detailId }
+    const enteredKey = document.querySelector('#search')?.value.trim()
+    if (enteredKey && enteredKey !== ${JSON.stringify(subjectKey)}) return null
     const modal = document.querySelector('#modal-inform.in, #modal-inform.show')
     if (modal) {
       const message = modal.querySelector('.modal-body')?.innerText || ''

@@ -238,6 +238,38 @@ export class LookupRepository {
     return mapRecord(row)
   }
 
+  public addNineDigitCccdsFromBatch(batchId: number): {
+    candidateCount: number
+    addedCount: number
+    existingCount: number
+  } {
+    if (!Number.isSafeInteger(batchId) || batchId <= 0) throw new Error('Đợt nhập hồ sơ không hợp lệ.')
+    const rows = queryAll<{ cccd: SqlValue; name: SqlValue }>(this.appDb, `
+      SELECT DISTINCT contracts.cccd, COALESCE(NULLIF(contracts.ten_kh, ''), customers.name) AS name
+      FROM contracts
+      JOIN customers ON customers.id = contracts.customer_id
+      WHERE contracts.last_batch_id = ? AND contracts.cccd IS NOT NULL`, [batchId])
+    const candidates = new Map<string, string | null>()
+    for (const row of rows) {
+      const cccd = asText(row.cccd)
+      if (!cccd || !/^[0-9]{9}$/.test(cccd)) continue
+      const name = asText(row.name)
+      if (!candidates.has(cccd) || (!candidates.get(cccd) && name)) candidates.set(cccd, name)
+    }
+    let addedCount = 0
+    this.appDb.runTransaction(() => {
+      for (const [cccd, name] of candidates) {
+        const outcome = upsertImported(this.appDb, { module: 'mst', subjectKey: cccd, subjectName: name }, {})
+        if (outcome === 'added') addedCount++
+      }
+    })
+    return {
+      candidateCount: candidates.size,
+      addedCount,
+      existingCount: candidates.size - addedCount
+    }
+  }
+
   public saveResult(input: SaveLookupResultInput): LookupRecord {
     const result = input.resultPrimary.trim()
     if (!result) throw new Error('Hãy nhập kết quả trước khi lưu.')

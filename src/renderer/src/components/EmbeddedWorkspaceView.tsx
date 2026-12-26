@@ -35,6 +35,7 @@ interface EmbeddedWorkspaceViewProps {
   active: boolean
   visible?: boolean
   showZaloTools?: boolean
+  navigationLocked?: boolean
 }
 
 export function EmbeddedWorkspaceView({
@@ -43,9 +44,12 @@ export function EmbeddedWorkspaceView({
   initialUrl,
   active,
   visible = true,
-  showZaloTools = false
+  showZaloTools = false,
+  navigationLocked = false
 }: EmbeddedWorkspaceViewProps): ReactElement {
   const viewportRef = useRef<HTMLDivElement>(null)
+  const visibilityRef = useRef(visible)
+  visibilityRef.current = visible
   const [url, setUrl] = useState(initialUrl)
   const [state, setState] = useState<EmbeddedWorkspaceState>({
     workspaceId,
@@ -88,7 +92,7 @@ export function EmbeddedWorkspaceView({
           viewShown = true
           setError(null)
           void window.api.resizeWorkspace(workspaceId, readBounds(viewport))
-          void window.api.setWorkspaceVisible(workspaceId, visible)
+          void window.api.setWorkspaceVisible(workspaceId, visibilityRef.current)
         }).catch((cause: unknown) => {
           setError(cause instanceof Error ? cause.message : `Không mở được ${title}.`)
         }).finally(() => {
@@ -119,6 +123,7 @@ export function EmbeddedWorkspaceView({
 
   const navigate = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
+    if (navigationLocked) return
     setError(null)
     setState((current) => ({ ...current, loading: true }))
     try {
@@ -164,7 +169,7 @@ export function EmbeddedWorkspaceView({
             type="button"
             aria-label="Quay lại"
             title="Quay lại"
-            disabled={!state.canGoBack}
+            disabled={navigationLocked || !state.canGoBack}
             onClick={() => void window.api.workspaceGoBack(workspaceId)}
             className="rounded-md p-2 text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
           ><ArrowLeft className="h-4 w-4" /></button>
@@ -172,7 +177,7 @@ export function EmbeddedWorkspaceView({
             type="button"
             aria-label="Tiến tới"
             title="Tiến tới"
-            disabled={!state.canGoForward}
+            disabled={navigationLocked || !state.canGoForward}
             onClick={() => void window.api.workspaceGoForward(workspaceId)}
             className="rounded-md p-2 text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
           ><ArrowRight className="h-4 w-4" /></button>
@@ -180,6 +185,7 @@ export function EmbeddedWorkspaceView({
             type="button"
             aria-label="Tải lại"
             title="Tải lại"
+            disabled={navigationLocked}
             onClick={() => void window.api.workspaceReload(workspaceId)}
             className="rounded-md p-2 text-foreground hover:bg-muted"
           >{state.loading || opening ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}</button>
@@ -194,6 +200,7 @@ export function EmbeddedWorkspaceView({
           <form onSubmit={(event) => void navigate(event)} className="min-w-0 flex-1">
             <input
               aria-label="Địa chỉ website"
+              disabled={navigationLocked}
               type="text"
               inputMode="url"
               value={url}

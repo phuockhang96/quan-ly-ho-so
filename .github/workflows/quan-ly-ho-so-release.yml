@@ -22,6 +22,8 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      - name: Regression tests
+        run: npm test
       - name: Build Windows installers
         run: npm run build:win
       - uses: actions/upload-artifact@v4
@@ -48,4 +50,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" release-assets/*.exe \
             --repo "$GITHUB_REPOSITORY" \
             --title "Quan Ly Ho So $GITHUB_REF_NAME" \
-            --notes "Windows x64. Sửa tiêu đề hàng đợi tra cứu chồng chữ khi cuộn. Nhận diện kết quả danh sách, trang chi tiết và thông báo không có kết quả; không lưu nhầm khi trang trống. Đánh dấu hồ sơ hết thời gian chờ để thử lại, tiếp tục hồ sơ sau và dừng an toàn nếu lỗi liên tiếp hoặc cần xác minh."
+            --notes "Windows x64. Hàng đợi MST chạy nền tại tiến trình chính, không dừng khi đổi tab; tự thử lại lỗi tạm thời với thời gian chờ tăng dần, không mất kết quả đã lưu. Hỗ trợ xem tiến độ và dừng từ mọi tab; yêu cầu xác minh hoặc kết quả không rõ ràng được xử lý an toàn. Sửa tiêu đề bảng tra cứu chồng chữ khi cuộn."

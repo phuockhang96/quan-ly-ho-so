@@ -2,7 +2,6 @@ import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import type { LookupPageResult } from '@shared/types'
 import { mstPageScript } from './mstPage'
-import { isMstRecordRetry, mstRetryMessage, MST_RECORD_RETRY } from '@shared/mstRetry'
 
 const key = '000000001'
 const searchUrl = 'https://masothue.com/Search/?q=' + key
@@ -54,19 +53,12 @@ describe('MST result page', () => {
     expect(inspect({ url })).toMatchObject({ state: 'waiting' })
   })
   it('stops on a verification/rate limit even if another result is on the page', () => {
-    expect(inspect({ title: 'Just a moment...', ids: ['1234567890'] })).toMatchObject({ state: 'review' })
-    expect(inspect({ body: 'Too many requests' })).toMatchObject({ state: 'review' })
+    expect(inspect({ title: 'Just a moment...', ids: ['1234567890'] })).toMatchObject({ state: 'review', reason: 'verification' })
+    expect(inspect({ body: 'Too many requests' })).toMatchObject({ state: 'review', reason: 'rate_limit' })
+    expect(inspect({ body: 'Access denied' })).toMatchObject({ state: 'review', reason: 'verification' })
     expect(inspect({ modal: 'Vui lòng xác nhận mã captcha' })).toMatchObject({ state: 'review' })
   })
   it('does not confuse mention of a CDN with an active verification', () => {
     expect(inspect({ body: 'Powered by Cloudflare', ids: ['1234567890'] })).toMatchObject({ state: 'ready' })
-  })
-})
-
-describe('queue retry messaging', () => {
-  it('only treats explicit record-specific failures as skippable', () => {
-    expect(isMstRecordRetry('Error invoking: ' + MST_RECORD_RETRY + 'timeout')).toBe(true)
-    expect(isMstRecordRetry('Access denied')).toBe(false)
-    expect(mstRetryMessage(MST_RECORD_RETRY + 'timeout')).toBe('timeout')
   })
 })

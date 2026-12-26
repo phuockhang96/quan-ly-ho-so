@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react'
 import {
   ArrowDownToLine,
   ClipboardList,
@@ -19,15 +19,15 @@ import type {
   LookupModule,
   LookupRecord,
   LookupDraft,
-  LookupStats
+  LookupStats,
+  MstQueueState
 } from '@shared/types'
 import { lookupDate } from '@shared/lookupDates'
-import { isMstRecordRetry, MAX_CONSECUTIVE_MST_RETRIES, mstRetryMessage } from '@shared/mstRetry'
 import { EmbeddedWorkspaceView } from './EmbeddedWorkspaceView'
 
 const MODULES: ReadonlyArray<{ id: LookupModule; label: string; site: EmbeddedWorkspaceId }> = [
   { id: 'gdt', label: 'GDT', site: 'gdt' },
-  { id: 'mst', label: 'Mã số thuế', site: 'masothue' },
+  { id: 'mst', label: 'Mã số thuế', site: 'mstLookup' },
   { id: 'bhyt', label: 'BHYT', site: 'bhyt' }
 ]
 
@@ -47,15 +47,16 @@ function statusLabel(status: LookupRecord['status']): string {
   return 'Chờ tra cứu'
 }
 
-export function LookupView(): ReactElement {
-  const [module, setModule] = useState<LookupModule>('gdt')
-  return <LookupPanel key={module} module={module} onModule={setModule} />
-}
-
-function LookupPanel({ module, onModule }: {
+interface LookupViewProps {
   module: LookupModule
   onModule: (value: LookupModule) => void
-}): ReactElement {
+  mstQueue: MstQueueState | null
+}
+export function LookupView(props: LookupViewProps): ReactElement {
+  return <LookupPanel key={props.module} {...props} />
+}
+
+function LookupPanel({ module, onModule, mstQueue }: LookupViewProps): ReactElement {
   const [records, setRecords] = useState<LookupRecord[]>([])
   const [stats, setStats] = useState<LookupStats>(EMPTY_STATS)
   const [loading, setLoading] = useState(true)
@@ -75,10 +76,11 @@ function LookupPanel({ module, onModule }: {
   const [siteVisible, setSiteVisible] = useState(module !== 'mst')
   const [selected, setSelected] = useState<LookupRecord | null>(null)
   const [next, setNext] = useState<LookupRecord | null>(null)
-  const [progress, setProgress] = useState<string | null>(null)
-  const run = useRef<AbortController | null>(null)
-  const running = progress !== null
-  const busy = working || running || !!next
+  const state = module === 'mst' ? mstQueue : null
+  const running = state?.active === true
+  const reviewing = running && state?.phase === 'review'
+  const busy = working || (running && !reviewing) || !!next
+  const progress = state && state.phase !== 'idle' ? state.message : null
   const queue = useMemo(() => [
     ...records.filter((row) => row.status === 'wait'),
     ...records.filter((row) => row.status === 'retry')
@@ -87,9 +89,11 @@ function LookupPanel({ module, onModule }: {
   const following = selected && queue.find((row) => row.id !== selected.id)
   const moduleInfo = useMemo(() => MODULES.find((item) => item.id === module) ?? MODULES[0], [module])
 
-  const refresh = useCallback(async (): Promise<void> => {
-    setLoading(true)
-    setError(null)
+  const refresh = useCallback(async (silent = false): Promise<void> => {
+    if (!silent) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       const [nextRecords, nextStats] = await Promise.all([
         window.api.listLookupRecords(module),
@@ -100,7 +104,7 @@ function LookupPanel({ module, onModule }: {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Không tải được dữ liệu tra cứu.')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [module])
 
@@ -108,12 +112,14 @@ function LookupPanel({ module, onModule }: {
     void refresh()
   }, [refresh])
 
-  useEffect(() => () => {
-    if (run.current) {
-      run.current.abort()
-      void window.api.stopMst()
-    }
-  }, [])
+  // Rehydrate queue rows on background events and when returning to this tab.
+  // Unmounting the panel must never stop the main-process runner.
+  useEffect(() => {
+    if (module === 'mst' && state?.revision) void refresh(true)
+  }, [module, state?.revision, refresh])
+  useEffect(() => {
+    if (state?.phase === 'verification') setSiteVisible(true)
+  }, [state?.phase])
 
   const addSubject = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
@@ -330,59 +336,21 @@ function LookupPanel({ module, onModule }: {
   }
 
   const runQueue = async (): Promise<void> => {
-    if (run.current || module !== 'mst' || !queue.length) return
-    const controller = new AbortController()
-    run.current = controller
+    if (running || module !== 'mst' || !queue.length) return
+    setWorking(true)
     setAdding(false)
     setError(null)
     setNotice(null)
-    let completed = 0
-    let deferred = 0
-    let consecutiveRetries = 0
     try {
-      for (const record of queue) {
-        if (controller.signal.aborted) break
-        setProgress(`Đang tra cứu ${record.subjectKey} · ${completed + deferred + 1}/${queue.length}`)
-        try {
-          const saved = await window.api.searchMst(record.id)
-          completed++
-          consecutiveRetries = 0
-          setRecords((rows) => rows.map(row => row.id === saved.id ? saved : row))
-          setStats((prev) => ({
-            ...prev, done: prev.done + 1,
-            pending: prev.pending - Number(record.status === 'wait'),
-            retry: prev.retry - Number(record.status === 'retry')
-          }))
-        } catch (cause) {
-          if (controller.signal.aborted) break
-          const reason = message(cause)
-          const saved = await window.api.retryLookupRecord(record.id)
-          deferred++
-          consecutiveRetries++
-          setRecords(rows => rows.map(row => row.id === saved.id ? saved : row))
-          if (record.status === 'wait') {
-            setStats(prev => ({ ...prev, pending: prev.pending - 1, retry: prev.retry + 1 }))
-          }
-          if (isMstRecordRetry(reason) && consecutiveRetries < MAX_CONSECUTIVE_MST_RETRIES) {
-            setNotice(`Đã đánh dấu Thử lại cho ${record.subjectKey}; tiếp tục hồ sơ sau.`)
-            continue
-          }
-          await refresh()
-          setError(`Đã tạm dừng ở ${record.subjectKey}. ${mstRetryMessage(reason)} Đã lưu ${completed} hồ sơ; ${deferred} hồ sơ cần thử lại.`)
-          return
-        }
-      }
-      setNotice(`${controller.signal.aborted ? 'Đã dừng' : 'Đã xong'}. Đã lưu ${completed}/${queue.length} hồ sơ${deferred ? `; ${deferred} hồ sơ cần thử lại` : ''}.`)
+      await window.api.startMstQueue()
     } catch (cause) {
       setError(message(cause))
     } finally {
-      run.current = null
-      setProgress(null)
+      setWorking(false)
     }
   }
 
   const stopQueue = (): void => {
-    run.current?.abort()
     void window.api.stopMst().catch((cause) => setError(message(cause)))
   }
 
@@ -412,7 +380,7 @@ function LookupPanel({ module, onModule }: {
             <h2 className="font-heading text-lg font-semibold">Tra cứu hồ sơ</h2>
             <p className="text-xs text-muted-foreground">{
               module === 'gdt' ? 'Điền mã, nhập CAPTCHA và gửi tra cứu trên trang thuế. App tự lấy kết quả.'
-                : module === 'mst' ? 'Xử lý hồ sơ mới trước, sau đó đến các hồ sơ cần thử lại.'
+                : module === 'mst' ? 'Chạy nền khi chuyển tab, tự thử lại cho tới khi hoàn tất danh sách.'
                   : 'Tra cứu từng thẻ và so sánh hai lần tra cứu.'
             }</p>
           </div>
@@ -430,7 +398,7 @@ function LookupPanel({ module, onModule }: {
               <ArrowDownToLine className="h-3.5 w-3.5" /> Xuất Excel
             </button>
             {running ? (
-              <button type="button" onClick={stopQueue} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">Dừng tra cứu</button>
+              <button type="button" disabled={state?.phase === 'stopping'} onClick={stopQueue} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">Dừng tra cứu</button>
             ) : !selected && (siteVisible || module === 'mst') && (
               <button
                 type="button" disabled={busy || loading || queue.length === 0}
@@ -438,6 +406,9 @@ function LookupPanel({ module, onModule }: {
                 className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
               >{module === 'mst' ? 'Chạy tự động' : 'Điền hồ sơ tiếp theo'}</button>
             )}
+            {reviewing && <button type="button" disabled={working || !!selected || !!editing}
+              onClick={() => void window.api.retryMstQueue().catch(cause => setError(message(cause)))}
+              className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium">Thử lại hồ sơ cần kiểm tra</button>}
             {module === 'bhyt' && <button type="button" disabled={working} onClick={() => void compareBHYT()} className="rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50">So sánh lần 1/2</button>}
             <button type="button" disabled={busy || !!selected} onClick={() => setAdding((value) => !value)} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90">
               <Plus className="h-3.5 w-3.5" /> Thêm hồ sơ
@@ -489,7 +460,8 @@ function LookupPanel({ module, onModule }: {
 
       {progress && (
         <div className="shrink-0 border-b border-blue-200 bg-blue-50 px-5 py-2 text-xs text-blue-800" role="status">
-          {progress}
+          {progress} {state && <span className="ml-2 font-semibold">Đã lưu {state.completed} · Còn {state.remaining}</span>}
+          {state?.retryAt && <span className="ml-2">Thử lại từ {new Date(state.retryAt).toLocaleTimeString('vi-VN')}</span>}
         </div>
       )}
 
@@ -513,14 +485,14 @@ function LookupPanel({ module, onModule }: {
       <div className={selected ? 'hidden' : `flex min-h-0 ${siteVisible ? 'flex-[0_0_36%]' : 'flex-1'} flex-col overflow-hidden border-b border-border`}>
         <div className="flex items-center justify-between border-b border-border px-5 py-2">
           <div className="flex items-center gap-2 text-xs font-semibold"><ClipboardList className="h-4 w-4 text-primary" /> Hàng đợi {moduleInfo.label}</div>
-          <button type="button" disabled={busy} onClick={() => setSiteVisible((value) => !value)}
+          <button type="button" disabled={working && !running} onClick={() => setSiteVisible((value) => !value)}
             className="ml-auto mr-2 rounded-lg border border-border px-2 py-1 text-xs hover:bg-muted">
             {siteVisible ? 'Ẩn trang' : 'Hiện trang'}
           </button>
           <button type="button" onClick={() => void refresh()} disabled={busy || loading} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted disabled:opacity-50">
             {loading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />} Làm mới
           </button>
-          <button type="button" onClick={() => void clearList()} disabled={busy || !!selected || stats.total === 0}
+          <button type="button" onClick={() => void clearList()} disabled={busy || running || !!selected || stats.total === 0}
             className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-40">
             <Trash2 className="h-3.5 w-3.5" /> Xóa toàn bộ danh sách
           </button>
@@ -576,6 +548,7 @@ function LookupPanel({ module, onModule }: {
           }
           active={!editing && !historyRecord}
           visible={siteVisible}
+          navigationLocked={running && state?.phase !== 'verification' && state?.phase !== 'review'}
         />
 
       {editing && (

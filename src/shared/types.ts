@@ -239,8 +239,20 @@ export interface LookupDraft {
 
 export type LookupPageResult =
   | { state: 'waiting'; message?: string }
-  | { state: 'review'; message: string }
+  | { state: 'review'; message: string; reason?: 'verification' | 'rate_limit' | 'ambiguous' }
   | { state: 'ready'; draft: LookupDraft }
+
+export type MstQueuePhase = 'idle' | 'running' | 'retrying' | 'verification' | 'review' | 'stopping' | 'stopped' | 'completed' | 'error'
+export interface MstQueueState {
+  active: boolean
+  phase: MstQueuePhase
+  message: string
+  remaining: number
+  completed: number
+  currentKey: string | null
+  retryAt: number | null
+  revision: number
+}
 
 export interface LookupComparisonResult {
   canceled: boolean
@@ -280,7 +292,7 @@ export interface EmbeddedWorkspaceState {
   error?: string
 }
 
-export type EmbeddedWorkspaceId = 'zalo' | 'facebook' | 'masothue' | 'gdt' | 'bhyt'
+export type EmbeddedWorkspaceId = 'zalo' | 'facebook' | 'masothue' | 'mstLookup' | 'gdt' | 'bhyt'
 
 export interface DesktopApi extends MailerApi {
   selectExcelFile: () => Promise<string | null>
@@ -343,7 +355,10 @@ export interface DesktopApi extends MailerApi {
   compareBHYTResults: () => Promise<LookupComparisonResult>
   fillLookupForm: (input: LookupSubjectInput) => Promise<number>
   readLookupResult: (input: LookupSubjectInput) => Promise<LookupPageResult>
-  searchMst: (recordId: number) => Promise<LookupRecord>
+  startMstQueue: () => Promise<MstQueueState>
+  getMstQueueState: () => Promise<MstQueueState>
   stopMst: () => Promise<void>
+  retryMstQueue: () => Promise<void>
+  onMstQueueState: (callback: (state: MstQueueState) => void) => () => void
   onWorkspaceState: (callback: (state: EmbeddedWorkspaceState) => void) => () => void
 }

@@ -2,10 +2,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { LookupPageResult, LookupSubjectInput } from '@shared/types'
 import { WORKSPACE_CONFIGS } from '../workspacePolicy'
 import { mstPageScript } from './mstPage'
-import { MST_RECORD_RETRY } from '@shared/mstRetry'
+import { MstLookupError } from './mstQueue'
 
 function site(module: LookupSubjectInput['module']): string {
-  return WORKSPACE_CONFIGS[module === 'mst' ? 'masothue' : module].initialUrl
+  return WORKSPACE_CONFIGS[module === 'mst' ? 'mstLookup' : module].initialUrl
 }
 
 // Check the origin inside the document as well, in case navigation races the IPC call.
@@ -14,14 +14,26 @@ async function onPage<T>(
   module: LookupSubjectInput['module'],
   script: string
 ): Promise<T> {
-  const origin = new URL(site(module)).origin
-  if (contents.isDestroyed() || new URL(contents.getURL()).origin !== origin) {
+  const expectedOrigin = new URL(site(module)).origin
+  const origin = contents.isDestroyed() ? '' : new URL(contents.getURL()).origin
+  if (origin !== expectedOrigin && !(module === 'mst' && origin === 'https://www.masothue.com')) {
     throw new Error('Hãy trở về trang tra cứu của dịch vụ đã chọn.')
   }
-  return contents.executeJavaScript(`(() => {
-    if (location.origin !== ${JSON.stringify(origin)}) throw new Error("Trang tra cứu đã thay đổi.")
-    ${script}
-  })()`)
+  // A stalled page script should not freeze the entire queue.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      contents.executeJavaScript(`(() => {
+        if (location.origin !== ${JSON.stringify(origin)}) throw new Error("Trang tra cứu đã thay đổi.")
+        ${script}
+      })()`) as Promise<T>,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('Trang tra cứu không phản hồi; sẽ thử lại.')), 10000)
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function prepareLookup(
@@ -49,6 +61,12 @@ export async function prepareLookup(
     signal?.removeEventListener('abort', stop)
   }
   signal?.throwIfAborted()
+  if (input.module === 'mst') {
+    const initial = await readLookup(contents, input)
+    if (initial.state === 'review') {
+      throw new MstLookupError(initial.reason ?? 'ambiguous', initial.message)
+    }
+  }
   const filled = await onPage<number>(contents, input.module, `
     const fields = ${JSON.stringify(fields)}
     const elements = fields.map(([selector]) => document.querySelector(selector))
@@ -134,8 +152,9 @@ export async function searchMst(
           (cause instanceof Error && /frame was disposed|execution context was destroyed|navigation was interrupted/i.test(cause.message)))) continue
       throw cause
     }
+    signal.throwIfAborted()
     if (status.state === 'ready') return status.draft.resultPrimary
-    if (status.state === 'review') throw new Error(status.message)
+    if (status.state === 'review') throw new MstLookupError(status.reason ?? 'ambiguous', status.message)
   }
-  throw new Error(MST_RECORD_RETRY + 'Trang chưa trả kết quả sau 45 giây; hồ sơ được đánh dấu Thử lại.')
+  throw new MstLookupError('transient', 'Trang chưa trả kết quả sau 45 giây; sẽ tự thử lại.')
 }

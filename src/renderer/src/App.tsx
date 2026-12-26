@@ -18,6 +18,7 @@ import { MailerView } from './components/mailer/MailerView'
 import { RecordsView } from './components/RecordsView'
 import { EmbeddedWorkspaceView } from './components/EmbeddedWorkspaceView'
 import { LookupView } from './components/LookupView'
+import type { LookupModule, MstQueueState } from '@shared/types'
 
 type NavTab = 'records' | 'potential' | 'lookups' | 'mailer' | 'import' | 'batches' | 'zalo' | 'facebook' | 'masothue'
 
@@ -43,6 +44,18 @@ export function App(): ReactElement {
   const [dataVersion, setDataVersion] = useState(0)
   const [potentialCount, setPotentialCount] = useState(0)
   const [appVersion, setAppVersion] = useState('1.2.4')
+  const [lookupModule, setLookupModule] = useState<LookupModule>('gdt')
+  const [mstQueue, setMstQueue] = useState<MstQueueState | null>(null)
+
+  useEffect(() => {
+    const update = (next: MstQueueState): void => {
+      setMstQueue(previous => previous && previous.revision > next.revision ? previous : next)
+    }
+    const unsubscribe = window.api.onMstQueueState(update)
+    void window.api.getMstQueueState().then(update).catch(() => {})
+    return unsubscribe
+  }, [])
+
 
   const bumpDataVersion = useCallback(() => {
     setDataVersion((v) => v + 1)
@@ -140,6 +153,22 @@ export function App(): ReactElement {
           })}
         </nav>
 
+        {mstQueue && mstQueue.phase !== 'idle' && (
+          <div className="mx-3 mb-2 rounded-lg border border-border bg-muted p-2 text-xs" role="status">
+            <button type="button" className="w-full text-left font-semibold text-primary" onClick={() => {
+              setSelectedSoHd(null)
+              setLookupModule('mst')
+              setActiveTab('lookups')
+            }}>
+              {mstQueue.phase === 'verification' ? 'MST cần xác minh' : mstQueue.phase === 'review' ? 'MST cần kiểm tra' : mstQueue.active ? 'MST đang chạy nền' : mstQueue.phase === 'completed' ? 'MST đã hoàn tất' : 'Tiến độ MST'}
+            </button>
+            <p className="mt-1">Đã lưu {mstQueue.completed} · Còn {mstQueue.remaining}</p>
+            {mstQueue.active && (
+              <button type="button" className="mt-1 text-red-700 font-medium" disabled={mstQueue.phase === 'stopping'}
+                onClick={() => void window.api.stopMst().catch(() => {})}>Dừng MST</button>
+            )}
+          </div>
+        )}
         <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
           <p className="font-medium text-foreground">Phiên bản {appVersion}</p>
           <p className="mt-0.5 leading-snug">Dữ liệu web lưu phiên đăng nhập riêng.</p>
@@ -176,7 +205,7 @@ export function App(): ReactElement {
 
         {activeTab === 'mailer' && <MailerView />}
 
-        {activeTab === 'lookups' && <LookupView />}
+        {activeTab === 'lookups' && <LookupView module={lookupModule} onModule={setLookupModule} mstQueue={mstQueue} />}
 
         <div className={activeTab === 'zalo' ? 'flex min-h-0 flex-1' : 'hidden'}>
           <EmbeddedWorkspaceView

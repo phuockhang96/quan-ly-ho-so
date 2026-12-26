@@ -3,12 +3,14 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import { AppDatabase } from './db/database'
 import { registerIpcHandlers } from './ipc/handlers'
 import type { MailerCoordinator } from './mailer/mailerService'
+import type { MstQueueRunner } from './lookups/mstQueue'
 import type { EmbeddedWorkspaceId, LookupSubjectInput } from '@shared/types'
 import { EmbeddedWorkspaceManager } from './workspaceManager'
 
 let mainWindow: BrowserWindow | null = null
 let appDb: AppDatabase | null = null
 let mailerCoordinator: MailerCoordinator | null = null
+let mstQueue: MstQueueRunner | null = null
 const workspaceManager = new EmbeddedWorkspaceManager()
 
 ipcMain.handle('workspace:show', (_event, workspaceId: EmbeddedWorkspaceId, bounds) => {
@@ -39,9 +41,13 @@ ipcMain.handle('workspace:reload', (_event, workspaceId: EmbeddedWorkspaceId) =>
 ipcMain.handle('zalo:openExtensionTool', (_event, tool: 'dashboard' | 'settings' | 'analytics') =>
   workspaceManager.openExtensionTool(tool)
 )
-ipcMain.handle('lookups:fillForm', (_event, input: LookupSubjectInput) =>
-  workspaceManager.fillLookupForm(input)
-)
+ipcMain.handle('lookups:fillForm', (_event, input: LookupSubjectInput) => {
+  const state = mstQueue?.snapshot()
+  if (input.module === 'mst' && state?.active && state.phase !== 'review') {
+    throw new Error('Hàng đợi MST đang chạy tự động.')
+  }
+  return workspaceManager.fillLookupForm(input)
+})
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -77,6 +83,7 @@ function createWindow(): void {
   }
 
   mainWindow.on('closed', () => {
+    mstQueue?.stop()
     workspaceManager.dispose()
     mainWindow = null
   })
@@ -84,7 +91,9 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
   appDb = await AppDatabase.open(app.getPath('userData'))
-  mailerCoordinator = registerIpcHandlers(appDb, () => mainWindow, workspaceManager)
+  const coordinators = registerIpcHandlers(appDb, () => mainWindow, workspaceManager)
+  mailerCoordinator = coordinators.mailer
+  mstQueue = coordinators.mstQueue
   createWindow()
 
   app.on('activate', () => {
@@ -101,6 +110,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  mstQueue?.stop()
   workspaceManager.stopMst()
   if (mailerCoordinator) {
     mailerCoordinator.shutdown()

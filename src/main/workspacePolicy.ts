@@ -38,6 +38,14 @@ export const WORKSPACE_CONFIGS: Readonly<Record<EmbeddedWorkspaceId, WorkspaceCo
     authHosts: [],
     allowExtensionProtocol: false
   },
+  mstLookup: {
+    initialUrl: 'https://masothue.com',
+    partition: 'persist:masothue-workspace',
+    title: 'Hàng đợi Mã số thuế',
+    allowedHosts: ['masothue.com'],
+    authHosts: [],
+    allowExtensionProtocol: false
+  },
   gdt: {
     initialUrl: 'https://tracuunnt.gdt.gov.vn/tcnnt/mstcn.jsp',
     partition: 'persist:gdt-workspace',

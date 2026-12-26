@@ -47,7 +47,6 @@ export class EmbeddedWorkspaceManager {
   ): Promise<void> {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
     const normalizedBounds = normalizeWorkspaceBounds(bounds)
-    if (validId !== 'masothue') this.stopMst()
     this.activeWorkspaceId = validId
     if (this.parentWindow !== parent) {
       this.disposeViews()
@@ -81,7 +80,6 @@ export class EmbeddedWorkspaceManager {
   public hide(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
     if (this.activeWorkspaceId !== validId) return
-    this.stopMst()
     this.activeWorkspaceId = null
     this.entries.get(validId)?.view.setVisible(false)
   }
@@ -90,12 +88,12 @@ export class EmbeddedWorkspaceManager {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
     const entry = this.entries.get(validId)
     if (!entry || entry.view.webContents.isDestroyed()) return
-    entry.view.setVisible(visible)
+    entry.view.setVisible(visible && this.activeWorkspaceId === validId)
   }
 
   public async navigate(workspaceId: EmbeddedWorkspaceId, target: string): Promise<void> {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
-    if (validId === 'masothue') this.stopMst()
+    if (validId === 'mstLookup' && this.mstSearch) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
     const targetUrl = normalizeWorkspaceTargetUrl(validId, target)
     if (validId === 'zalo') await this.ensureExtensionLoaded()
     const { entry } = this.getOrCreateEntry(validId)
@@ -111,15 +109,19 @@ export class EmbeddedWorkspaceManager {
     return readLookup(this.lookupContents(input.module), input)
   }
 
-  public async searchMst(key: string): Promise<string> {
+  public async searchMst(key: string, signal: AbortSignal): Promise<string> {
     if (this.mstSearch) throw new Error('Đang tra cứu mã số thuế.')
     const controller = new AbortController()
     this.mstSearch = controller
+    const abort = (): void => controller.abort()
+    signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted) controller.abort()
     try {
       const result = await searchMst(this.lookupContents('mst'), key, controller.signal)
       controller.signal.throwIfAborted()
       return result
     } finally {
+      signal.removeEventListener('abort', abort)
       this.mstSearch = null
     }
   }
@@ -132,7 +134,7 @@ export class EmbeddedWorkspaceManager {
     if (module !== 'mst' && module !== 'gdt' && module !== 'bhyt') {
       throw new Error('Loại tra cứu không hợp lệ.')
     }
-    const id = module === 'mst' ? 'masothue' : module
+    const id = module === 'mst' ? 'mstLookup' : module
     let entry = this.entries.get(id)
     if (module === 'mst' && (!entry || entry.view.webContents.isDestroyed())) {
       entry = this.getOrCreateEntry(id).entry
@@ -160,21 +162,21 @@ export class EmbeddedWorkspaceManager {
 
   public goBack(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
-    if (validId === 'masothue') this.stopMst()
+    if (validId === 'mstLookup' && this.mstSearch) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
     const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed() && contents.canGoBack()) contents.goBack()
   }
 
   public goForward(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
-    if (validId === 'masothue') this.stopMst()
+    if (validId === 'mstLookup' && this.mstSearch) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
     const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed() && contents.canGoForward()) contents.goForward()
   }
 
   public reload(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
-    if (validId === 'masothue') this.stopMst()
+    if (validId === 'mstLookup' && this.mstSearch) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
     const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed()) contents.reload()
   }
@@ -198,9 +200,11 @@ export class EmbeddedWorkspaceManager {
         session: this.getWorkspaceSession(workspaceId),
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: true
+        sandbox: true,
+        backgroundThrottling: workspaceId !== 'mstLookup'
       }
     })
+    view.setVisible(false)
     parent.contentView.addChildView(view)
     const entry: WorkspaceEntry = { view, target: WORKSPACE_CONFIGS[workspaceId].initialUrl }
     this.entries.set(workspaceId, entry)

@@ -42,7 +42,14 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   compareBHYTResults: () => ipcRenderer.invoke('lookups:compareBHYT'),
   fillLookupForm: (input) => ipcRenderer.invoke('lookups:fillForm', input),
   readLookupResult: (input) => ipcRenderer.invoke('lookups:readResult', input),
-  searchMst: (id) => ipcRenderer.invoke('lookups:searchMst', id),
+  startMstQueue: () => ipcRenderer.invoke('lookups:startMstQueue'),
+  getMstQueueState: () => ipcRenderer.invoke('lookups:getMstQueueState'),
+  retryMstQueue: () => ipcRenderer.invoke('lookups:retryMstQueue'),
+  onMstQueueState: callback => {
+    const listener = (_event: Electron.IpcRendererEvent, state: Parameters<typeof callback>[0]): void => callback(state)
+    ipcRenderer.on('lookups:mstQueueState', listener)
+    return () => ipcRenderer.removeListener('lookups:mstQueueState', listener)
+  },
   stopMst: () => ipcRenderer.invoke('lookups:stopMst'),
   showWorkspace: (workspaceId, bounds) => ipcRenderer.invoke('workspace:show', workspaceId, bounds),
   resizeWorkspace: (workspaceId, bounds) => ipcRenderer.invoke('workspace:resize', workspaceId, bounds),

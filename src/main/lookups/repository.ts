@@ -302,22 +302,34 @@ export class LookupRepository {
     }
     const workbook = new ExcelJS.Workbook()
     await workbook.xlsx.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
-    const sheet = workbook.worksheets[0]
+    // A template's guide may have been moved to the front. Never import its examples.
+    const template = workbook.worksheets.find((ws) => /^Nhập liệu (GDT|MST|BHYT)$/i.test(ws.name))
+    if (template && template.name.toUpperCase() !== 'NHẬP LIỆU ' + module.toUpperCase()) {
+      throw new Error('Mẫu Excel thuộc tab khác. Hãy chọn đúng tab hoặc tải mẫu ' + module.toUpperCase() + '.')
+    }
+    const sheet = template ?? workbook.worksheets[0]
     if (!sheet) throw new Error('Tệp Excel không có trang tính.')
+    if (sheet.name === 'Hướng dẫn') throw new Error('Thiếu trang nhập liệu. Hãy tải lại mẫu Excel.')
     const headerRow = sheet.getRow(1)
     const headers: string[] = []
     for (let column = 1; column <= Math.max(headerRow.cellCount, sheet.columnCount); column++) {
       headers.push(normalizeHeader(cellValue(headerRow, column)))
     }
+    if (headers.includes(normalizeHeader('Cột cần nhập')) && headers.includes(normalizeHeader('Ví dụ minh họa'))) {
+      throw new Error('Đây là trang hướng dẫn. Hãy chọn trang nhập liệu trong mẫu Excel.')
+    }
     const column = (...labels: string[]): number | null => findHeader(headers, labels)
     const keyHeader = module === 'gdt'
       ? column('input_mst', 'mst dau vao', 'mst', 'ma so thue', 'id') ?? 1
       : module === 'mst'
-        ? column('id', 'cccd', 'cmnd', 'ma_so', 'ma khach hang') ?? 1
+        ? column('id', 'cccd / cmnd', 'cccd', 'cmnd', 'ma_so', 'ma khach hang') ?? 1
         : column('ma_the', 'ma the bhyt', 'ma bhyt', 'id', 'so the', 'so bhyt')
     if (!keyHeader) throw new Error('Thiếu cột ID hoặc Mã thẻ trong bảng tính BHYT.')
     const nameHeader = column('name', 'ho_ten', 'ten nguoi tham gia', 'ten khach hang', 'ten doanh nghiep')
     const birthHeader = column('ngay_sinh', 'dob')
+    if (template && module === 'bhyt' && (!nameHeader || !birthHeader)) {
+      throw new Error('Hãy giữ đủ các cột Mã thẻ, Họ tên và Ngày sinh trong mẫu BHYT.')
+    }
     const primaryHeader = module === 'gdt'
       ? column('output_mst', 'mst dau ra', 'ket_qua', 'result')
       : module === 'mst'
@@ -354,6 +366,10 @@ export class LookupRepository {
         [module, key])
         const subjectName = cellValue(row, nameHeader)
         const birthDate = module === 'bhyt' ? normalizeBirthDate(cellValue(row, birthHeader)) : null
+        if (template && module === 'bhyt' && (!subjectName || !birthDate)) {
+          skipped++
+          continue
+        }
         if (existing) {
           if (module === 'gdt') {
             skipped++

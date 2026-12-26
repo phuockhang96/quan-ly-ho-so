@@ -6,7 +6,7 @@ import { app, session, WebContentsView, type BrowserWindow, type Session } from 
 import type {
   EmbeddedWorkspaceId,
   EmbeddedWorkspaceState,
-  LookupDraft,
+  LookupPageResult,
   LookupSubjectInput,
   OpenZaloWorkspaceResult,
   ZaloExtensionTool,
@@ -86,6 +86,14 @@ export class EmbeddedWorkspaceManager {
     this.entries.get(validId)?.view.setVisible(false)
   }
 
+  public setWorkspaceVisible(workspaceId: EmbeddedWorkspaceId, visible: boolean): void {
+    const validId = assertEmbeddedWorkspaceId(workspaceId)
+    if (this.activeWorkspaceId !== validId) return
+    const entry = this.entries.get(validId)
+    if (!entry || entry.view.webContents.isDestroyed()) return
+    entry.view.setVisible(visible)
+  }
+
   public async navigate(workspaceId: EmbeddedWorkspaceId, target: string): Promise<void> {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
     if (validId === 'masothue') this.stopMst()
@@ -100,7 +108,7 @@ export class EmbeddedWorkspaceManager {
     return prepareLookup(contents, input)
   }
 
-  public async readLookupResult(input: LookupSubjectInput): Promise<LookupDraft> {
+  public async readLookupResult(input: LookupSubjectInput): Promise<LookupPageResult> {
     return readLookup(this.lookupContents(input.module), input)
   }
 

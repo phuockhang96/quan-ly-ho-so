@@ -232,6 +232,11 @@ export interface LookupDraft {
   extraInfo?: string
 }
 
+export type LookupPageResult =
+  | { state: 'waiting'; message?: string }
+  | { state: 'review'; message: string }
+  | { state: 'ready'; draft: LookupDraft }
+
 export interface LookupComparisonResult {
   canceled: boolean
   filePath?: string
@@ -312,6 +317,7 @@ export interface DesktopApi extends MailerApi {
   showWorkspace: (workspaceId: EmbeddedWorkspaceId, bounds: ZaloWorkspaceBounds) => Promise<void>
   resizeWorkspace: (workspaceId: EmbeddedWorkspaceId, bounds: ZaloWorkspaceBounds) => Promise<void>
   hideWorkspace: (workspaceId: EmbeddedWorkspaceId) => Promise<void>
+  setWorkspaceVisible: (workspaceId: EmbeddedWorkspaceId, visible: boolean) => Promise<void>
   navigateWorkspace: (workspaceId: EmbeddedWorkspaceId, url: string) => Promise<void>
   workspaceGoBack: (workspaceId: EmbeddedWorkspaceId) => Promise<void>
   workspaceGoForward: (workspaceId: EmbeddedWorkspaceId) => Promise<void>
@@ -324,12 +330,13 @@ export interface DesktopApi extends MailerApi {
   retryLookupRecord: (recordId: number) => Promise<LookupRecord>
   deleteLookupRecord: (recordId: number) => Promise<void>
   getLookupHistory: (recordId: number) => Promise<LookupHistoryRecord[]>
+  downloadLookupTemplate: (module: LookupModule) => Promise<{ canceled: boolean }>
   importLookupXlsx: (module: LookupModule) => Promise<LookupImportResult | null>
   importLookupDatabase: (module: LookupModule) => Promise<LookupImportResult | null>
   exportLookupXlsx: (module: LookupModule) => Promise<{ canceled: boolean; filePath?: string; rowCount?: number }>
   compareBHYTResults: () => Promise<LookupComparisonResult>
   fillLookupForm: (input: LookupSubjectInput) => Promise<number>
-  readLookupResult: (input: LookupSubjectInput) => Promise<LookupDraft>
+  readLookupResult: (input: LookupSubjectInput) => Promise<LookupPageResult>
   searchMst: (recordId: number) => Promise<LookupRecord>
   stopMst: () => Promise<void>
   onWorkspaceState: (callback: (state: EmbeddedWorkspaceState) => void) => () => void

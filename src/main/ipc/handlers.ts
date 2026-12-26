@@ -249,10 +249,28 @@ export function registerIpcHandlers(
     return { canceled: false, filePath: result.filePath, ...comparison }
   })
 
+  ipcMain.handle('lookups:downloadTemplate', async (_event, module: LookupModule) => {
+    if (module !== 'gdt' && module !== 'mst' && module !== 'bhyt') {
+      throw new Error('Loại tra cứu không hợp lệ.')
+    }
+    const fileName = 'Mau-' + module.toUpperCase() + '.xlsx'
+    const resources = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '../../resources')
+    const win = getMainWindow()
+    const options = {
+      title: 'Lưu mẫu nhập hồ sơ ' + module.toUpperCase(),
+      defaultPath: path.join(app.getPath('downloads'), fileName),
+      filters: [{ name: 'Bảng tính Excel', extensions: ['xlsx'] }]
+    }
+    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    if (result.canceled || !result.filePath) return { canceled: true }
+    await fs.promises.copyFile(path.join(resources, 'lookup-templates', fileName), result.filePath)
+    return { canceled: false }
+  })
+
   ipcMain.handle('lookups:importXlsx', async (_event, module: LookupModule) => {
     const win = getMainWindow()
     const options = {
-      title: 'Chọn bảng tính tra cứu cũ',
+      title: 'Chọn bảng tính tra cứu ' + module.toUpperCase(),
       properties: ['openFile'] as Array<'openFile'>,
       filters: [{ name: 'Bảng tính Excel', extensions: ['xlsx'] }]
     }

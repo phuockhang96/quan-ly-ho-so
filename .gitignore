@@ -10,6 +10,9 @@ release/
 *.xlsx
 *.xls
 *.csv
+!resources/lookup-templates/Mau-GDT.xlsx
+!resources/lookup-templates/Mau-MST.xlsx
+!resources/lookup-templates/Mau-BHYT.xlsx
 
 # Local databases & backups
 *.db

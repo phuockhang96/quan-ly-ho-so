@@ -12,12 +12,12 @@ Trong **Tra cứu GDT / MST / BHYT**, chọn công cụ rồi bấm **Nhập ZIP
 
 Ứng dụng đọc cơ sở dữ liệu trong bộ nhớ, tạo bản sao lưu dữ liệu hiện tại trước khi nhập và bỏ qua các mã đã có kết quả khi nhập SQLite. Tất cả các bảng trong tệp tổng hợp được nhập trong cùng một giao dịch. Nếu có lỗi khi đọc một bảng, các thay đổi trong giao dịch bị hủy. Không cần giải nén thư mục Chrome hay chạy chương trình cũ.
 
-**Nhập Excel** đọc trang tính đầu tiên. Hãy giữ cột mã ở định dạng văn bản để giữ các số 0 ở đầu. Nếu tệp được bảo vệ bằng SCDSA, hãy dùng bản XLSX đã xuất từ ứng dụng gốc hoặc nhập cơ sở dữ liệu tương ứng.
+**Nhập Excel** đọc trang nhập liệu đầu tiên. Bấm **Tải mẫu Excel** trong mỗi tab để lưu mẫu có đúng tiêu đề cột. Tệp mẫu có thêm trang hướng dẫn và ví dụ riêng, ứng dụng chỉ đọc trang nhập liệu. Hãy giữ cột mã ở định dạng văn bản để giữ các số 0 ở đầu. Nếu tệp được bảo vệ bằng SCDSA, hãy dùng bản XLSX đã xuất từ ứng dụng gốc hoặc nhập cơ sở dữ liệu tương ứng.
 
 ## Tra cứu và lưu kết quả
 
-- **GDT** nhận MST hoặc ID. Chọn **Điền hồ sơ tiếp theo**, nhập CAPTCHA và gửi tra cứu trực tiếp trên trang thuế. Bấm **Lấy kết quả** để xem lại mã đầu ra, tên và thông tin phụ. Chọn **Lưu và điền hồ sơ tiếp** để chuyển sang mã sau. Nếu có nhiều dòng kết quả, dùng **Nhập tay** để chọn đúng thông tin.
-- **Mã số thuế** nhận ID, MA_SO, CMND hoặc CCCD. **Chạy hàng đợi** xử lý hồ sơ chờ trước, sau đó đến hồ sơ thử lại. Khi gặp thông báo cần người dùng xử lý hoặc chưa xác định được kết quả, hàng đợi tạm dừng. Bấm **Dừng tra cứu** hoặc rời tab để dừng. Hàng đã lưu vẫn nằm trong lịch sử.
+- **GDT** nhận MST hoặc ID. Chọn **Điền hồ sơ tiếp theo**, nhập CAPTCHA trên trang rồi gửi tra cứu. Ứng dụng tự theo dõi trang và mở kết quả trong biểu mẫu để kiểm tra. Chọn **Lưu và điền hồ sơ tiếp** để chuyển sang mã sau. Nếu có nhiều dòng kết quả, dùng **Nhập tay** để chọn đúng thông tin.
+- **Mã số thuế** nhận ID, MA_SO, CMND hoặc CCCD. Trang web chạy ẩn trong tab này. Bấm **Chạy tự động** để xử lý hồ sơ chờ trước, sau đó đến hồ sơ thử lại. Khi gặp trang yêu cầu kiểm tra hoặc chưa xác định được kết quả, hàng đợi tạm dừng. Bấm **Dừng tra cứu** hoặc rời tab để dừng. Hàng đã lưu vẫn nằm trong lịch sử.
 - **BHYT** nhận mã thẻ, tên và ngày sinh, kể cả các cột ID, NAME và DOB. Có thể điền từng hồ sơ, xác nhận trên trang, lấy kết quả và lưu hai lần tra cứu. **So sánh lần 1/2** chỉ so sánh các hồ sơ có đủ hai kết quả và xuất những dòng khác nhau ra `So_Sanh_Khac_Biet.xlsx`. Bảng kết quả thông thường vẫn có sáu cột như bản cũ.
 
 ## Phạm vi phục dựng

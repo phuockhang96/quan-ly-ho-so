@@ -3,6 +3,7 @@ import {
   ArrowDownToLine,
   ClipboardList,
   Database,
+  Download,
   FileClock,
   FileUp,
   LoaderCircle,
@@ -69,7 +70,7 @@ function LookupPanel({ module, onModule }: {
   const [extraInfo, setExtraInfo] = useState('')
   const [historyRecord, setHistoryRecord] = useState<LookupRecord | null>(null)
   const [history, setHistory] = useState<LookupHistoryRecord[]>([])
-  const [siteVisible, setSiteVisible] = useState(true)
+  const [siteVisible, setSiteVisible] = useState(module !== 'mst')
   const [selected, setSelected] = useState<LookupRecord | null>(null)
   const [next, setNext] = useState<LookupRecord | null>(null)
   const [progress, setProgress] = useState<string | null>(null)
@@ -167,9 +168,23 @@ function LookupPanel({ module, onModule }: {
     }
   }
 
+  const downloadTemplate = async (): Promise<void> => {
+    setWorking(true)
+    setError(null)
+    try {
+      const result = await window.api.downloadLookupTemplate(module)
+      if (!result.canceled) setNotice('Đã lưu mẫu Excel ' + module.toUpperCase() + '.')
+    } catch (cause) {
+      setError(message(cause))
+    } finally {
+      setWorking(false)
+    }
+  }
+
   const openResultEditor = (record: LookupRecord, draft?: LookupDraft): void => {
     setEditing(record)
     setError(null)
+    setNotice(null)
     const second = module === 'bhyt' && Boolean(record.resultPrimary) &&
       !/timeout|error|lỗi|captcha/i.test(record.resultPrimary ?? '')
     setResultPrimary((second ? record.resultPrimary : draft?.resultPrimary ?? record.resultPrimary) ?? '')
@@ -232,17 +247,43 @@ function LookupPanel({ module, onModule }: {
   }, [next, editing, loading, working, fillForm])
 
   const readResult = async (record: LookupRecord): Promise<void> => {
-    setWorking(true)
     setError(null)
     try {
-      const draft = await window.api.readLookupResult({ module, subjectKey: record.subjectKey })
-      openResultEditor(record, draft)
+      const result = await window.api.readLookupResult({ module, subjectKey: record.subjectKey })
+      if (result.state === 'ready') openResultEditor(record, result.draft)
+      else if (result.state === 'review') setError(result.message)
+      else setNotice(result.message ?? 'Đang chờ kết quả tra cứu…')
     } catch (cause) {
       setError(message(cause))
-    } finally {
-      setWorking(false)
     }
   }
+
+  useEffect(() => {
+    if (!selected || editing || historyRecord || (!siteVisible && module !== 'mst')) return
+    let canceled = false
+    let timer: ReturnType<typeof setTimeout>
+    const poll = async (): Promise<void> => {
+      if (canceled) return
+      try {
+        const result = await window.api.readLookupResult({ module, subjectKey: selected.subjectKey })
+        if (canceled) return
+        if (result.state === 'ready') {
+          openResultEditor(selected, result.draft)
+          return
+        }
+        setError(result.state === 'review' ? result.message : null)
+        if (result.state === 'waiting') setNotice(result.message ?? 'Đang chờ kết quả tra cứu…')
+      } catch (cause) {
+        if (!canceled) setError(message(cause))
+      }
+      if (!canceled) timer = setTimeout(() => void poll(), 850)
+    }
+    timer = setTimeout(() => void poll(), 700)
+    return () => {
+      canceled = true
+      clearTimeout(timer)
+    }
+  }, [selected, module, editing, historyRecord, siteVisible])
 
   const showHistory = async (record: LookupRecord): Promise<void> => {
     setHistoryRecord(record)
@@ -335,7 +376,7 @@ function LookupPanel({ module, onModule }: {
           <div>
             <h2 className="font-heading text-lg font-semibold">Tra cứu hồ sơ</h2>
             <p className="text-xs text-muted-foreground">{
-              module === 'gdt' ? 'Điền mã, xác nhận CAPTCHA trên trang thuế rồi lấy kết quả.'
+              module === 'gdt' ? 'Điền mã, nhập CAPTCHA và gửi tra cứu trên trang thuế. App tự lấy kết quả.'
                 : module === 'mst' ? 'Xử lý hồ sơ mới trước, sau đó đến các hồ sơ cần thử lại.'
                   : 'Tra cứu từng thẻ và so sánh hai lần tra cứu.'
             }</p>
@@ -343,6 +384,9 @@ function LookupPanel({ module, onModule }: {
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" disabled={busy || !!selected} onClick={() => void runImport('xlsx')} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50">
               <FileUp className="h-3.5 w-3.5" /> Nhập Excel
+            </button>
+            <button type="button" disabled={busy} onClick={() => void downloadTemplate()} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50">
+              <Download className="h-3.5 w-3.5" /> Tải mẫu Excel
             </button>
             <button type="button" disabled={busy || !!selected} onClick={() => void runImport('database')} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50">
               <Database className="h-3.5 w-3.5" /> Nhập ZIP / SQLite
@@ -352,12 +396,12 @@ function LookupPanel({ module, onModule }: {
             </button>
             {running ? (
               <button type="button" onClick={stopQueue} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">Dừng tra cứu</button>
-            ) : !selected && siteVisible && (
+            ) : !selected && (siteVisible || module === 'mst') && (
               <button
                 type="button" disabled={busy || loading || queue.length === 0}
                 onClick={() => module === 'mst' ? void runQueue() : void fillForm(queue[0])}
                 className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-              >{module === 'mst' ? 'Chạy hàng đợi' : 'Điền hồ sơ tiếp theo'}</button>
+              >{module === 'mst' ? 'Chạy tự động' : 'Điền hồ sơ tiếp theo'}</button>
             )}
             {module === 'bhyt' && <button type="button" disabled={working} onClick={() => void compareBHYT()} className="rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50">So sánh lần 1/2</button>}
             <button type="button" disabled={busy || !!selected} onClick={() => setAdding((value) => !value)} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90">
@@ -419,7 +463,7 @@ function LookupPanel({ module, onModule }: {
           <div className="mr-auto">
             <strong className="font-mono text-sm">{selected.subjectKey}</strong>
             <p className="mt-0.5 text-muted-foreground">
-              {module === 'mst' ? 'Tìm kiếm trên trang rồi lấy kết quả.' : 'Xác nhận CAPTCHA và bấm tra cứu trên trang bên dưới.'}
+              {module === 'mst' ? 'Đang gửi yêu cầu. Kết quả sẽ tự hiện tại đây.' : 'Gửi tra cứu trên trang bên dưới. App sẽ tự lấy kết quả.'}
             </p>
           </div>
           <button type="button" disabled={working} onClick={() => void readResult(selected)}
@@ -468,7 +512,7 @@ function LookupPanel({ module, onModule }: {
                   <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{showDate(record.fetchedAt)}</td>
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-1 [&>button:disabled]:opacity-40">
-                      <button type="button" disabled={busy || !siteVisible} title={siteVisible ? "Điền hồ sơ vào website" : "Bấm Hiện trang để tra cứu"} onClick={() => void fillForm(record)} className="rounded-md border border-border px-2 py-1 hover:bg-muted"><Search className="h-3.5 w-3.5" /></button>
+                      <button type="button" disabled={busy || (!siteVisible && module !== 'mst')} title={siteVisible ? "Điền hồ sơ vào website" : "Tra cứu tự động trong nền"} onClick={() => void fillForm(record)} className="rounded-md border border-border px-2 py-1 hover:bg-muted"><Search className="h-3.5 w-3.5" /></button>
                       <button type="button" disabled={busy} title="Ghi kết quả" onClick={() => openResultEditor(record)} className="rounded-md border border-border px-2 py-1 hover:bg-muted">Lưu</button>
                       <button type="button" disabled={busy} title="Đánh dấu thử lại" onClick={() => void markRetry(record.id)} className="rounded-md border border-border px-2 py-1 hover:bg-muted"><RotateCcw className="h-3.5 w-3.5" /></button>
                       <button type="button" disabled={busy} title="Xem lịch sử" onClick={() => void showHistory(record)} className="rounded-md border border-border px-2 py-1 hover:bg-muted"><FileClock className="h-3.5 w-3.5" /></button>
@@ -482,7 +526,7 @@ function LookupPanel({ module, onModule }: {
         </div>
       </div>
 
-      {siteVisible && <EmbeddedWorkspaceView
+      <EmbeddedWorkspaceView
           key={moduleInfo.site}
           workspaceId={moduleInfo.site}
           title={moduleInfo.label}
@@ -492,7 +536,8 @@ function LookupPanel({ module, onModule }: {
                 : 'https://baohiemxahoi.gov.vn/tracuu/Pages/tra-cuu-thoi-han-su-dung-the-bhyt.aspx'
           }
           active={!editing && !historyRecord}
-        />}
+          visible={siteVisible}
+        />
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">

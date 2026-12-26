@@ -33,6 +33,7 @@ interface EmbeddedWorkspaceViewProps {
   title: string
   initialUrl: string
   active: boolean
+  visible?: boolean
   showZaloTools?: boolean
 }
 
@@ -41,6 +42,7 @@ export function EmbeddedWorkspaceView({
   title,
   initialUrl,
   active,
+  visible = true,
   showZaloTools = false
 }: EmbeddedWorkspaceViewProps): ReactElement {
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -86,6 +88,7 @@ export function EmbeddedWorkspaceView({
           viewShown = true
           setError(null)
           void window.api.resizeWorkspace(workspaceId, readBounds(viewport))
+          void window.api.setWorkspaceVisible(workspaceId, visible)
         }).catch((cause: unknown) => {
           setError(cause instanceof Error ? cause.message : `Không mở được ${title}.`)
         }).finally(() => {
@@ -108,6 +111,11 @@ export function EmbeddedWorkspaceView({
       void window.api.hideWorkspace(workspaceId)
     }
   }, [active, title, workspaceId])
+
+  useEffect(() => {
+    if (!active) return
+    void window.api.setWorkspaceVisible(workspaceId, visible)
+  }, [active, visible, workspaceId])
 
   const navigate = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
@@ -143,8 +151,14 @@ export function EmbeddedWorkspaceView({
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col bg-background" aria-label={`${title} trong ứng dụng`}>
-      <header className="shrink-0 border-b border-border bg-card">
+    <section
+      className={visible
+        ? 'flex min-h-0 flex-1 flex-col bg-background'
+        : 'absolute left-0 top-0 z-0 h-px w-px overflow-hidden opacity-0 pointer-events-none'}
+      aria-label={`${title} trong ứng dụng`}
+      aria-hidden={!visible}
+    >
+      <header className={visible ? 'shrink-0 border-b border-border bg-card' : 'hidden'}>
         <div className="flex items-center gap-2 px-3 py-2">
           <button
             type="button"

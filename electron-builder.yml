@@ -10,6 +10,12 @@ files:
   - node_modules/sql.js/dist/sql-wasm.js
   - node_modules/sql.js/dist/sql-wasm.wasm
 extraResources:
+  - from: resources/lookup-templates
+    to: lookup-templates
+    filter:
+      - Mau-GDT.xlsx
+      - Mau-MST.xlsx
+      - Mau-BHYT.xlsx
   - from: node_modules/sql.js/dist/sql-wasm.wasm
     to: sql-wasm.wasm
   - from: resources/zchat-extension-17.7.66.zip

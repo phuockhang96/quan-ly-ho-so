@@ -21,6 +21,9 @@ ipcMain.handle('workspace:resize', (_event, workspaceId: EmbeddedWorkspaceId, bo
 ipcMain.handle('workspace:hide', (_event, workspaceId: EmbeddedWorkspaceId) =>
   workspaceManager.hide(workspaceId)
 )
+ipcMain.handle('workspace:setVisible', (_event, workspaceId: EmbeddedWorkspaceId, visible: boolean) =>
+  workspaceManager.setWorkspaceVisible(workspaceId, visible)
+)
 ipcMain.handle('workspace:navigate', (_event, workspaceId: EmbeddedWorkspaceId, url: string) =>
   workspaceManager.navigate(workspaceId, url)
 )

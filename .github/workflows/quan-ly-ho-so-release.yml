@@ -48,4 +48,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" release-assets/*.exe \
             --repo "$GITHUB_REPOSITORY" \
             --title "Quan Ly Ho So $GITHUB_REF_NAME" \
-            --notes "Windows x64. Sửa đọc kết quả Mã số thuế ở trang chi tiết. Mỗi đợt nhập Hồ sơ tự lọc CCCD 9 chữ số và thêm mã mới vào hàng đợi Mã số thuế. Có nút xóa toàn bộ danh sách theo từng tab, kèm xác nhận và sao lưu. Tab Mã số thuế chạy nền. GDT yêu cầu nhập CAPTCHA trực tiếp trên trang."
+            --notes "Windows x64. Sửa tiêu đề hàng đợi tra cứu chồng chữ khi cuộn. Nhận diện kết quả danh sách, trang chi tiết và thông báo không có kết quả; không lưu nhầm khi trang trống. Đánh dấu hồ sơ hết thời gian chờ để thử lại, tiếp tục hồ sơ sau và dừng an toàn nếu lỗi liên tiếp hoặc cần xác minh."

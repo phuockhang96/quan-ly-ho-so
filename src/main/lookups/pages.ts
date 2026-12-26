@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import type { LookupDraft, LookupPageResult, LookupSubjectInput } from '@shared/types'
+import type { LookupPageResult, LookupSubjectInput } from '@shared/types'
 import { WORKSPACE_CONFIGS } from '../workspacePolicy'
+import { mstPageScript } from './mstPage'
+import { MST_RECORD_RETRY } from '@shared/mstRetry'
 
 function site(module: LookupSubjectInput['module']): string {
   return WORKSPACE_CONFIGS[module === 'mst' ? 'masothue' : module].initialUrl
@@ -108,31 +110,7 @@ export async function readLookup(
       return { state: 'ready', draft: { resultPrimary: text } }
     `)
   }
-  const result = await readMst(contents, input.subjectKey)
-  return result === 'pause'
-      ? { state: 'review', message: 'Trang Mã số thuế cần bạn kiểm tra thông báo hoặc chọn kết quả.' }
-      : result ? { state: 'ready', draft: result } : { state: 'waiting', message: 'Đang chờ kết quả Mã số thuế…' }
-}
-async function readMst(contents: Electron.WebContents, subjectKey: string): Promise<LookupDraft | 'pause' | null> {
-  const result = await onPage<LookupDraft | 'pause' | null>(contents, 'mst', `
-    if (/attention required|cloudflare|verify you are human/i.test(document.title + ' ' + (document.body?.innerText || '').slice(0, 500))) return 'pause'
-    const detailId = location.pathname.match(/^\\/(\\d{9,14})(?:-|\\/|$)/)?.[1]
-    if (detailId && /masothue|mã số thuế/i.test(document.title)) return { resultPrimary: detailId }
-    const enteredKey = document.querySelector('#search')?.value.trim()
-    if (enteredKey && enteredKey !== ${JSON.stringify(subjectKey)}) return null
-    const modal = document.querySelector('#modal-inform.in, #modal-inform.show')
-    if (modal) {
-      const message = modal.querySelector('.modal-body')?.innerText || ''
-      if (/chưa có mã số thuế cá nhân/i.test(message)) return { resultPrimary: 'KHÔNG CÓ KẾT QUẢ' }
-      return 'pause'
-    }
-    const ids = Array.from(document.querySelectorAll('td[itemprop="taxID"]'))
-      .filter(el => el.getClientRects().length)
-      .map(el => (el.querySelector('span.copy')?.innerText || el.innerText).trim()).filter(Boolean)
-    if (!ids.length) return null
-    return ids.length === 1 ? { resultPrimary: ids[0] } : 'pause'
-  `)
-  return result
+  return onPage<LookupPageResult>(contents, 'mst', mstPageScript(input.subjectKey))
 }
 
 export async function searchMst(
@@ -146,9 +124,18 @@ export async function searchMst(
   while (Date.now() < deadline) {
     await delay(400, undefined, { signal })
     if (contents.isLoadingMainFrame()) continue
-    const status = await readLookup(contents, { module: 'mst', subjectKey })
+    let status: LookupPageResult
+    try {
+      status = await readLookup(contents, { module: 'mst', subjectKey })
+    } catch (cause) {
+      // A navigation can replace the document between the loading check and script.
+      // Only transient navigation failures may be ignored; security errors still stop.
+      if (!contents.isDestroyed() && (contents.isLoadingMainFrame() ||
+          (cause instanceof Error && /frame was disposed|execution context was destroyed|navigation was interrupted/i.test(cause.message)))) continue
+      throw cause
+    }
     if (status.state === 'ready') return status.draft.resultPrimary
     if (status.state === 'review') throw new Error(status.message)
   }
-  throw new Error('Chưa có kết quả sau 45 giây. Hãy kiểm tra kết nối và trang tra cứu trước khi thử lại.')
+  throw new Error(MST_RECORD_RETRY + 'Trang chưa trả kết quả sau 45 giây; hồ sơ được đánh dấu Thử lại.')
 }

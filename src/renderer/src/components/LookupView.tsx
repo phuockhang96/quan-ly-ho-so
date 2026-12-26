@@ -22,6 +22,7 @@ import type {
   LookupStats
 } from '@shared/types'
 import { lookupDate } from '@shared/lookupDates'
+import { isMstRecordRetry, MAX_CONSECUTIVE_MST_RETRIES, mstRetryMessage } from '@shared/mstRetry'
 import { EmbeddedWorkspaceView } from './EmbeddedWorkspaceView'
 
 const MODULES: ReadonlyArray<{ id: LookupModule; label: string; site: EmbeddedWorkspaceId }> = [
@@ -336,13 +337,16 @@ function LookupPanel({ module, onModule }: {
     setError(null)
     setNotice(null)
     let completed = 0
+    let deferred = 0
+    let consecutiveRetries = 0
     try {
       for (const record of queue) {
         if (controller.signal.aborted) break
-        setProgress(`Đang tra cứu ${record.subjectKey} · ${completed + 1}/${queue.length}`)
+        setProgress(`Đang tra cứu ${record.subjectKey} · ${completed + deferred + 1}/${queue.length}`)
         try {
           const saved = await window.api.searchMst(record.id)
           completed++
+          consecutiveRetries = 0
           setRecords((rows) => rows.map(row => row.id === saved.id ? saved : row))
           setStats((prev) => ({
             ...prev, done: prev.done + 1,
@@ -351,13 +355,24 @@ function LookupPanel({ module, onModule }: {
           }))
         } catch (cause) {
           if (controller.signal.aborted) break
-          await window.api.retryLookupRecord(record.id)
+          const reason = message(cause)
+          const saved = await window.api.retryLookupRecord(record.id)
+          deferred++
+          consecutiveRetries++
+          setRecords(rows => rows.map(row => row.id === saved.id ? saved : row))
+          if (record.status === 'wait') {
+            setStats(prev => ({ ...prev, pending: prev.pending - 1, retry: prev.retry + 1 }))
+          }
+          if (isMstRecordRetry(reason) && consecutiveRetries < MAX_CONSECUTIVE_MST_RETRIES) {
+            setNotice(`Đã đánh dấu Thử lại cho ${record.subjectKey}; tiếp tục hồ sơ sau.`)
+            continue
+          }
           await refresh()
-          setError(`Đã tạm dừng ở ${record.subjectKey}. ${message(cause)}`)
+          setError(`Đã tạm dừng ở ${record.subjectKey}. ${mstRetryMessage(reason)} Đã lưu ${completed} hồ sơ; ${deferred} hồ sơ cần thử lại.`)
           return
         }
       }
-      setNotice(`${controller.signal.aborted ? 'Đã dừng' : 'Đã xong'}. Đã lưu ${completed}/${queue.length} hồ sơ.`)
+      setNotice(`${controller.signal.aborted ? 'Đã dừng' : 'Đã xong'}. Đã lưu ${completed}/${queue.length} hồ sơ${deferred ? `; ${deferred} hồ sơ cần thử lại` : ''}.`)
     } catch (cause) {
       setError(message(cause))
     } finally {
@@ -511,8 +526,8 @@ function LookupPanel({ module, onModule }: {
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-muted/95 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <table className="w-full border-separate border-spacing-0 text-left text-xs">
+            <thead className="bg-muted text-[10px] uppercase tracking-wide text-muted-foreground [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:border-b [&_th]:border-border [&_th]:bg-muted">
               <tr>
                 <th className="px-4 py-2">Mã</th>
                 {module === 'gdt' && <th className="px-3 py-2">Tên khách hàng</th>}
@@ -525,7 +540,7 @@ function LookupPanel({ module, onModule }: {
             </thead>
             <tbody>
               {records.map((record) => (
-                <tr key={record.id} className="border-b border-border/70 align-top hover:bg-muted/30">
+                <tr key={record.id} className="align-top hover:bg-muted/30 [&_td]:border-b [&_td]:border-border">
                   <td className="max-w-44 px-4 py-2 font-mono font-medium">{record.subjectKey}</td>
                   {module === 'gdt' && <td className="max-w-56 px-3 py-2">{record.subjectName ?? '—'}</td>}
                   {module === 'bhyt' && <><td className="px-3 py-2">{record.subjectName ?? '—'}</td><td className="px-3 py-2">{record.birthDate ?? '—'}</td></>}

@@ -218,7 +218,7 @@ function LookupPanel({ module, onModule, queueState }: LookupViewProps): ReactEl
     setResultSecondary(module === 'gdt'
       ? draft?.resultSecondary ?? record.subjectName ?? ''
       : (second ? draft?.resultPrimary : undefined) ?? record.resultSecondary ?? '')
-    setExtraInfo(draft?.extraInfo ?? record.extraInfo ?? '')
+    setExtraInfo(draft?.extraInfo ?? (module === 'mst' && record.status === 'retry' ? '' : record.extraInfo ?? ''))
   }
 
   const saveResult = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
@@ -254,6 +254,7 @@ function LookupPanel({ module, onModule, queueState }: LookupViewProps): ReactEl
     setNotice(null)
     setSelected(null)
     setAdding(false)
+    if (module === 'mst') setSiteVisible(true)
     try {
       await window.api.fillLookupForm({
         module, subjectKey: record.subjectKey, subjectName: record.subjectName, birthDate: record.birthDate
@@ -517,6 +518,7 @@ function LookupPanel({ module, onModule, queueState }: LookupViewProps): ReactEl
                   {module === 'gdt' && <td className="max-w-56 px-3 py-2">{record.subjectName ?? '—'}</td>}
                   {module === 'bhyt' && <><td className="px-3 py-2">{record.subjectName ?? '—'}</td><td className="px-3 py-2">{record.birthDate ?? '—'}</td></>}
                   <td className="max-w-64 whitespace-pre-wrap px-3 py-2">{record.resultPrimary ?? '—'}
+                    {module === 'mst' && record.status === 'retry' && record.extraInfo && <div className="mt-1 text-amber-800">{record.extraInfo}</div>}
                     {module === 'gdt' && record.extraInfo && <div className="mt-1 text-muted-foreground">{record.extraInfo}</div>}
                     {module === 'bhyt' && record.resultSecondary && <div className="mt-1 border-t border-border pt-1 text-muted-foreground">Lần 2: {record.resultSecondary}</div>}</td>
                   <td className="px-3 py-2"><span className={`rounded-full px-2 py-1 text-[10px] ${record.status === 'done' ? 'bg-emerald-100 text-emerald-800' : record.status === 'retry' ? 'bg-amber-100 text-amber-800' : 'bg-muted text-muted-foreground'}`}>{statusLabel(record.status)}</span></td>

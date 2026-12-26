@@ -298,9 +298,12 @@ export class LookupRepository {
     return getRecord(this.appDb, current.id)
   }
 
-  public retry(recordId: number): LookupRecord {
+  public retry(recordId: number, reason?: string): LookupRecord {
     getRecord(this.appDb, recordId)
-    this.appDb.raw.run("UPDATE lookup_records SET status = 'retry' WHERE id = ?", [recordId])
+    this.appDb.raw.run(
+      "UPDATE lookup_records SET status = 'retry', extra_info = CASE WHEN module = 'mst' THEN ? ELSE extra_info END WHERE id = ?",
+      [reason ?? null, recordId]
+    )
     this.appDb.save()
     return getRecord(this.appDb, recordId)
   }

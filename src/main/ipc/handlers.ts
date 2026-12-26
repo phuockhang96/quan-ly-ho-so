@@ -55,7 +55,7 @@ export function registerIpcHandlers(
     },
     inspect: (key, record) => workspaceManager.readLookupResult({ module, subjectKey: key, subjectName: record?.subjectName, birthDate: record?.birthDate }),
     save: (id, draft) => { saveLookupResult(automatedLookupResult(lookupRepo.get(id), draft)) },
-    retry: id => { lookupRepo.retry(id) },
+    retry: (id, reason) => { lookupRepo.retry(id, reason) },
     publish: state => {
       const win = getMainWindow()
       if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('lookups:queueState', module, state)

@@ -13,7 +13,7 @@ export interface MstQueueDependencies<T = string> {
   lookup: (key: string, signal: AbortSignal, record: LookupRecord, progress: QueueProgress) => Promise<T>
   inspect: (key: string, record?: LookupRecord) => Promise<LookupPageResult>
   save: (id: number, result: T) => void
-  retry: (id: number) => void
+  retry: (id: number, reason?: string) => void
   publish: (state: MstQueueState) => void
   now?: () => number
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>
@@ -82,6 +82,8 @@ export class MstQueueRunner<T = string> {
     // Do not override provider verification or rate limits.
     if (this.state.phase !== 'review') return
     this.manual.clear()
+    this.attempts.clear()
+    this.retryAt.clear()
     this.update({ phase: 'running', message: 'Đang thử lại các hồ sơ cần kiểm tra.' })
   }
   async settled(): Promise<void> { await this.task }
@@ -108,7 +110,7 @@ export class MstQueueRunner<T = string> {
       const record = ready.find(row => row.status === 'wait') ?? ready[0]
       if (!record) {
         if (!candidates.length) {
-          this.update({ phase: 'review', remaining: rows.length, currentKey: null, retryAt: null, message: 'Các hồ sơ còn lại có kết quả không rõ ràng. Hãy kiểm tra hoặc nhập kết quả đúng; những hồ sơ đã hoàn tất được giữ nguyên.' })
+          this.update({ phase: 'review', remaining: rows.length, currentKey: null, retryAt: null, message: 'Các hồ sơ còn lại cần kiểm tra. Bấm kính lúp để xem trang rồi lưu kết quả đúng; những hồ sơ đã hoàn tất được giữ nguyên.' })
           await this.sleep(3000, signal)
         } else {
           const next = Math.min(...candidates.map(row => this.retryAt.get(row.id) ?? now))
@@ -128,23 +130,32 @@ export class MstQueueRunner<T = string> {
         // Storage failures are deliberately outside this catch; only lookup failures are retried.
         const stillPending = this.pending().find(row => row.id === record.id)
         if (!stillPending) continue
-        if (stillPending.status === 'wait') this.deps.retry(record.id)
         const reason = cause instanceof MstLookupError ? cause.reason : 'transient'
         const attempt = (this.attempts.get(record.id) ?? 0) + 1
         this.attempts.set(record.id, attempt)
-        this.failureStreak++
+        const detail = cause instanceof Error ? cause.message : 'Lỗi tra cứu chưa xác định.'
+        this.deps.retry(record.id, reason === 'transient' && attempt >= 3
+          ? 'Đã thử 3 lần: ' + detail + ' Hãy kiểm tra trang hoặc nhập kết quả đúng.'
+          : detail)
         if (reason === 'verification') {
           await this.waitForVerification(record, signal)
           this.retryAt.set(record.id, this.now() + 2000)
         } else if (reason === 'ambiguous') {
           this.manual.add(record.id)
+          this.failureStreak = 0
           this.update({ message: 'Hồ sơ ' + record.subjectKey + ' cần kiểm tra; tiếp tục các hồ sơ khác.' })
+        } else if (reason === 'transient' && attempt >= 3) {
+          this.manual.add(record.id)
+          this.update({ message: 'Hồ sơ ' + record.subjectKey + ' lỗi 3 lần. Đã chuyển sang cần kiểm tra; tiếp tục hồ sơ khác.' })
         } else {
+          this.failureStreak++
           const period = reason === 'rate_limit' ? Math.min(600000, 60000 * 2 ** Math.min(attempt - 1, 4)) : Math.min(120000, 10000 * 2 ** Math.min(attempt - 1, 4))
           this.retryAt.set(record.id, this.now() + period)
-          const cooldown = reason === 'rate_limit' ? period : Math.min(60000, 2000 * 2 ** Math.min(this.failureStreak - 1, 5))
-          this.globalBlockedUntil = this.now() + cooldown
-          this.update({ phase: 'retrying', message: (cause instanceof Error ? cause.message : 'Lỗi tra cứu.') + ' Sẽ tự thử lại.', retryAt: this.globalBlockedUntil })
+          if (reason === 'rate_limit' || this.failureStreak >= 3) {
+            const cooldown = reason === 'rate_limit' ? period : Math.min(60000, 2000 * 2 ** Math.min(this.failureStreak - 2, 5))
+            this.globalBlockedUntil = this.now() + cooldown
+          }
+          this.update({ phase: 'retrying', message: (cause instanceof Error ? cause.message : 'Lỗi tra cứu.') + ' Sẽ tự thử lại.', retryAt: this.globalBlockedUntil > this.now() ? this.globalBlockedUntil : this.retryAt.get(record.id) ?? null })
         }
         await this.sleep(1000, signal)
         continue

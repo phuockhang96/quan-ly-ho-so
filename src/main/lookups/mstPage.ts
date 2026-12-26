@@ -38,13 +38,17 @@ export function mstPageScript(subjectKey: string): string {
     }
     if (!isSearch) return waiting('Đang chờ trang kết quả Mã số thuế…');
 
-    const ids = [...new Set(Array.from(document.querySelectorAll(
+    const fieldIds = Array.from(document.querySelectorAll(
       'td[itemprop="taxID"], [itemprop="taxID"], .tax-listing .tax-code, .tax-list .tax-code'
-    )).filter(visible).map(el => {
-      const text = (el.querySelector('span.copy')?.innerText || el.querySelector('a')?.innerText || el.innerText || '').trim();
+    )).map(el => {
+      const text = (el.querySelector('span.copy')?.textContent || el.querySelector('a')?.textContent || el.textContent || '').trim();
       return text.match(/^(?:Mã số thuế\s*:\s*)?(\d{9,14}(?:-\d{3})?)$/i)?.[1];
-    }).filter(Boolean))];
-    if (ids.length > 1) return review('Trang Mã số thuế trả nhiều kết quả. Hãy kiểm tra và chọn kết quả đúng.', 'ambiguous');
+    }).filter(Boolean);
+    // Search also renders result cards without itemprop/taxID fields. Their
+    // visible "Mã số thuế: <number>" labels are part of the current query only.
+    const labelledIds = Array.from(body.matchAll(/Mã số thuế(?: cá nhân)?\s*[:：#]\s*(\d{9,14}(?:-\d{3})?)(?!\d)/gi), match => match[1]);
+    const ids = [...new Set([...fieldIds, ...labelledIds])];
+    if (ids.length > 1) return review('Trang trả nhiều mã số thuế (' + ids.slice(0, 5).join(', ') + '). Hãy kiểm tra và chọn đúng khách hàng.', 'ambiguous');
     if (ids.length === 1) return ready(ids[0]);
     if (noResult.test(body)) return ready('KHÔNG CÓ KẾT QUẢ');
     return waiting(body.trim() ? 'Đang chờ kết quả Mã số thuế…' : 'Trang tra cứu chưa trả nội dung…');

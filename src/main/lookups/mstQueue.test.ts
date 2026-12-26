@@ -57,6 +57,21 @@ describe('main-process MST queue', () => {
     expect(f.calls[1].at).toBeGreaterThanOrEqual(60000)
     expect(f.rows.every(r=>r.status==='done')).toBe(true)
   })
+  it('does not stall fresh records on one transient failure and stops retrying after three attempts', async () => {
+    const f = fixture(['A','B'], async key => {
+      if (key === 'A') throw timeout()
+      return 'result-B'
+    })
+    f.runner.start()
+    // The unresolved row requires review; stop the active review loop after it appears.
+    for (let i = 0; i < 1000 && f.runner.snapshot().phase !== 'review'; i++) await Promise.resolve()
+    expect(f.runner.snapshot().phase).toBe('review')
+    expect(f.calls.map(c => c.key)).toEqual(['A','B','A','A'])
+    expect(f.rows[1].status).toBe('done')
+    expect(f.rows[0].status).toBe('retry')
+    f.runner.stop()
+    await f.runner.settled()
+  })
   it('never sends new requests while verification is active and continues after it clears', async () => {
     let inspections = 0
     const f = fixture(['A','B'], async (key,n) => {

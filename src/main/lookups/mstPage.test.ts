@@ -9,7 +9,7 @@ const searchUrl = 'https://masothue.com/Search/?q=' + key
 type Options = { url?: string; title?: string; body?: string; entered?: string; modal?: string; ids?: string[]; hidden?: string[] }
 function inspect(options: Options = {}): LookupPageResult {
   const element = (innerText: string, isVisible = true) => ({
-    innerText, getClientRects: () => isVisible ? [1] : [], querySelector: () => null
+    innerText, textContent: innerText, getClientRects: () => isVisible ? [1] : [], querySelector: () => null
   })
   const modal = options.modal === undefined ? null : {
     ...element(options.modal), querySelector: () => element(options.modal ?? '')
@@ -41,11 +41,17 @@ describe('MST result page', () => {
   it('ignores unrelated listing IDs on the landing page', () => {
     expect(inspect({ url: 'https://masothue.com/', entered: key, ids: ['1234567890'] })).toMatchObject({ state: 'waiting' })
   })
-  it('accepts one valid deduplicated result and ignores hidden/invalid entries', () => {
-    expect(inspect({ ids: ['1234567890', '1234567890', 'Mã số thuế: 1234567890', 'invalid'], hidden: ['9999999999'] })).toEqual({ state: 'ready', draft: { resultPrimary: '1234567890' } })
+  it('accepts one valid deduplicated result even while the site panel is hidden', () => {
+    expect(inspect({ ids: ['1234567890', 'Mã số thuế: 1234567890', 'invalid'], hidden: ['1234567890'] })).toEqual({ state: 'ready', draft: { resultPrimary: '1234567890' } })
   })
   it('asks for human review when multiple results appear', () => {
     expect(inspect({ ids: ['1234567890', '1234567891'] })).toMatchObject({ state: 'review' })
+  })
+  it('reads search result cards with text labels and flags multiple candidates', () => {
+    expect(inspect({ body: 'CÔNG TY A\n# Mã số thuế: 1201628928\nNguyễn A\n# Mã số thuế cá nhân: 1201602077' }))
+      .toMatchObject({ state: 'review', reason: 'ambiguous' })
+    expect(inspect({ body: 'Nguyễn A\n# Mã số thuế: 1201602077' }))
+      .toEqual({ state: 'ready', draft: { resultPrimary: '1201602077' } })
   })
   it('preserves a branch suffix in a verified detail page; ignores blank details', () => {
     const url = 'https://masothue.com/1234567890-001-test'

@@ -188,7 +188,7 @@ export function BankDataTab({ bankData, facebookLinks, onSaveFacebookLinks }: Ba
         <div className="flex items-start gap-2">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <p>
-            Dữ liệu ngân hàng lấy từ tệp Excel; riêng LINK FACE có thể chỉnh sửa và thêm nhiều link tại đây.
+            Dữ liệu ngân hàng lấy từ tệp Excel; CC NEW tự đồng bộ kết quả MST 12 chữ số theo CMND/CCCD. LINK FACE có thể chỉnh sửa tại đây.
             Nhấn nút <strong>Copy</strong> ở từng ô để sao chép nhanh giá trị.
           </p>
         </div>

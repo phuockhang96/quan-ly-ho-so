@@ -359,6 +359,7 @@ export interface DesktopApi extends MailerApi {
   getLookupQueueStates: () => Promise<Record<LookupModule, MstQueueState>>
   stopLookupQueue: (module: LookupModule) => Promise<void>
   retryLookupQueue: (module: LookupModule) => Promise<void>
+  onMstChanged: (callback: (subjectKey: string) => void) => () => void
   onLookupQueueState: (callback: (module: LookupModule, state: MstQueueState) => void) => () => void
   onWorkspaceState: (callback: (state: EmbeddedWorkspaceState) => void) => () => void
 }

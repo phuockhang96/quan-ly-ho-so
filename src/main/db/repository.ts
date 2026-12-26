@@ -141,6 +141,10 @@ function parseStoredFacebookLinks(raw: string): string[] {
 
 function mapContractRow(row: Record<string, SqlValue>): ContractSummary {
   const bankData = parseBankData(String(row.bank_data ?? '{}'))
+  // Project the saved MST result onto the current contract, without changing
+  // the bank's original imported data or historical snapshots.
+  const mst = asString(row.mst_cc_new)
+  if (mst && /^[0-9]{12}$/.test(mst)) bankData['CC NEW'] = mst
   if (typeof row.facebook_links_json === 'string') {
     bankData['LINK FACE'] = parseStoredFacebookLinks(row.facebook_links_json).join('\n')
   }
@@ -305,11 +309,12 @@ export class RecordsRepository {
     const rows = queryAll(
       this.appDb,
       `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at,
-              fl.links_json AS facebook_links_json
+              fl.links_json AS facebook_links_json, lr.result_primary AS mst_cc_new
        FROM contracts c
        LEFT JOIN batches b ON b.id = c.last_batch_id
        LEFT JOIN potential_list p ON p.so_hd = c.so_hd
        LEFT JOIN contract_facebook_links fl ON fl.so_hd = c.so_hd
+       LEFT JOIN lookup_records lr ON lr.module = 'mst' AND lr.subject_key = c.cccd
        ${whereClause}
        ${orderBy}`,
       params
@@ -324,8 +329,9 @@ export class RecordsRepository {
     const needle = normalizeSearchText(rawSearch)
     return summaries.filter((item) => {
       const cccdNew = asString(item.bankData['CCCD NEW']) ?? ''
+      const ccNew = asString(item.bankData['CC NEW']) ?? ''
       const haystack = normalizeSearchText(
-        `${item.soHd} ${item.tenKh} ${item.sdtKh ?? ''} ${item.cccd ?? ''} ${cccdNew}`
+        `${item.soHd} ${item.tenKh} ${item.sdtKh ?? ''} ${item.cccd ?? ''} ${cccdNew} ${ccNew}`
       )
       return haystack.includes(needle)
     })
@@ -335,11 +341,12 @@ export class RecordsRepository {
     const activeRow = queryOne(
       this.appDb,
       `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at,
-              fl.links_json AS facebook_links_json
+              fl.links_json AS facebook_links_json, lr.result_primary AS mst_cc_new
        FROM contracts c
        LEFT JOIN batches b ON b.id = c.last_batch_id
        LEFT JOIN potential_list p ON p.so_hd = c.so_hd
        LEFT JOIN contract_facebook_links fl ON fl.so_hd = c.so_hd
+       LEFT JOIN lookup_records lr ON lr.module = 'mst' AND lr.subject_key = c.cccd
        WHERE c.so_hd = ?`,
       [soHd]
     )
@@ -364,11 +371,12 @@ export class RecordsRepository {
     const contracts = queryAll(
       this.appDb,
       `SELECT c.*, b.label AS last_batch_label, p.added_at AS potential_added_at,
-              fl.links_json AS facebook_links_json
+              fl.links_json AS facebook_links_json, lr.result_primary AS mst_cc_new
        FROM contracts c
        LEFT JOIN batches b ON b.id = c.last_batch_id
        LEFT JOIN potential_list p ON p.so_hd = c.so_hd
        LEFT JOIN contract_facebook_links fl ON fl.so_hd = c.so_hd
+       LEFT JOIN lookup_records lr ON lr.module = 'mst' AND lr.subject_key = c.cccd
        WHERE c.customer_id = ?
        ORDER BY c.so_hd ASC`,
       [customer.id]

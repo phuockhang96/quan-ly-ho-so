@@ -82,6 +82,7 @@ export const PHONE_COLUMNS = new Set<BankColumn>([
 
 export const SENSITIVE_COLUMNS = new Set<BankColumn>([
   'CMND/CCCD',
+  'CC NEW',
   'CCCD NEW',
   'MÃ BHYT ĐẦY ĐỦ',
   'LINK FACE',

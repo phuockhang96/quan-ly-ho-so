@@ -7,6 +7,8 @@ import { BANK_COLUMNS, type CustomerUpdateField } from '@shared/columns'
 import { AppDatabase } from './database'
 import { RecordsRepository } from './repository'
 import { importExcelBatch } from '../import/importer'
+import { exportContractsToExcel } from '../import/exporter'
+import { LookupRepository } from '../lookups/repository'
 
 async function createBatchXlsx(
   filePath: string,
@@ -35,6 +37,55 @@ describe('AppDatabase & RecordsRepository', () => {
   afterEach(() => {
     appDb.close()
     fs.rmSync(tmpDir, { recursive: true, force: true })
+  })
+
+  it('fills CC NEW from exact 12-digit MST results for the matching original ID only', async () => {
+    const f1 = path.join(tmpDir, 'cc-new.xlsx')
+    const originalId = '001000001'
+    const ccNew = '000000000001'
+    await createBatchXlsx(f1, [
+      { 'SỐ HĐ': 'A', 'TÊN KH': 'Test A', 'CMND/CCCD': originalId, 'CC NEW': 'old', 'CCCD NEW': 'keep' },
+      { 'SỐ HĐ': 'B', 'TÊN KH': 'Test A', 'CMND/CCCD': originalId },
+      { 'SỐ HĐ': 'C', 'TÊN KH': 'Test C', 'CMND/CCCD': '001000002', 'CC NEW': 'original' },
+      { 'SỐ HĐ': 'D', 'TÊN KH': 'Test D', 'CMND/CCCD': '001000003' },
+      { 'SỐ HĐ': 'E', 'TÊN KH': 'Test E', 'CMND/CCCD': '001000004' },
+      { 'SỐ HĐ': 'F', 'TÊN KH': 'Test F', 'CMND/CCCD': '001000005' }
+    ])
+    const lookup = new LookupRepository(appDb)
+    // An existing result saved before the bank file was imported also works.
+    const a = lookup.add({ module: 'mst', subjectKey: originalId })
+    lookup.saveResult({ recordId: a.id, resultPrimary: ccNew })
+    await importExcelBatch(appDb, { filePath: f1, label: 'Synthetic' })
+    const save = (module: 'mst' | 'gdt' | 'bhyt', subjectKey: string, resultPrimary: string) => {
+      lookup.saveResult({ recordId: lookup.add({ module, subjectKey }).id, resultPrimary })
+    }
+    save('mst', '001000002', '1234567890')
+    save('mst', '001000003', '1234567890123')
+    save('mst', '001000004', '12345678901X')
+    save('gdt', '001000005', '000000000005')
+    save('bhyt', '001000005', '000000000006')
+    const rows = repo.listContracts()
+    expect(rows.map(r => r.bankData['CC NEW'] ?? null)).toEqual([ccNew, ccNew, 'original', null, null, null])
+    const detail = repo.getCustomerDetail('A')!
+    expect(detail.activeContract.bankData['CC NEW']).toBe(ccNew)
+    expect(detail.activeContract.bankData['CCCD NEW']).toBe('keep')
+    expect(detail.activeContract.cccd).toBe(originalId)
+    expect(detail.contracts.map(c => c.bankData['CC NEW'])).toEqual([ccNew, ccNew])
+    expect(detail.snapshots[0].bankData['CC NEW']).toBe('old')
+    expect(repo.listContracts({ search: ccNew }).map(c => c.soHd)).toEqual(['A', 'B'])
+    // A newly saved result is visible without reimporting the hồ sơ.
+    save('mst', '001000005', '000000000005')
+    expect(repo.getCustomerDetail('F')!.activeContract.bankData['CC NEW']).toBe('000000000005')
+    const file = path.join(tmpDir, 'export.xlsx')
+    await exportContractsToExcel(repo.listContracts(), file)
+    const exported = new ExcelJS.Workbook()
+    await exported.xlsx.readFile(file)
+    expect(exported.worksheets[0].getRow(2).getCell(BANK_COLUMNS.indexOf('CC NEW') + 1).value).toBe(ccNew)
+    // Results are saved in SQLite and are available after restarting.
+    appDb.close()
+    appDb = await AppDatabase.open(path.join(tmpDir, 'userData'))
+    repo = new RecordsRepository(appDb)
+    expect(repo.getCustomerDetail('A')!.activeContract.bankData['CC NEW']).toBe(ccNew)
   })
 
   it('prunes backups to keep at most 10 files', () => {

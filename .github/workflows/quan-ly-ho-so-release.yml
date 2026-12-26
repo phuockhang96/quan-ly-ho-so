@@ -50,4 +50,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" release-assets/*.exe \
             --repo "$GITHUB_REPOSITORY" \
             --title "Quan Ly Ho So $GITHUB_REF_NAME" \
-            --notes "Windows x64. Mặc định mở Mã số thuế, thứ tự tab MST → GDT → BHYT. GDT, MST và BHYT có hàng đợi chạy nền độc lập, tự điền hồ sơ, ghi kết quả và thử lại lỗi tạm thời; đổi tab không dừng tra cứu. GDT và BHYT giữ bước xác minh CAPTCHA chính thức trên trang rồi tự lưu và chuyển hồ sơ tiếp theo. Bảo toàn kết quả BHYT lần 1 để so sánh lần 2."
+            --notes "Windows x64. CC NEW trong Hồ sơ tự đồng bộ kết quả MST đúng 12 chữ số theo CMND/CCCD gốc, kể cả kết quả đã lưu. Giữ số 0 đầu và dữ liệu Excel gốc; hỗ trợ tìm kiếm, xuất Excel và cập nhật ngay khi hàng đợi chạy nền. Giữ nguyên thứ tự MST → GDT → BHYT và các tính năng của v1.2.12."

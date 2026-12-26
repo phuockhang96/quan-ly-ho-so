@@ -91,6 +91,12 @@ export function RecordsView({
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sorting, setSorting] = useState<SortingState>([])
+  const [mstVersion, setMstVersion] = useState(0)
+  useEffect(() => {
+    // A search can now match the CC NEW result. Refresh when a new MST is saved.
+    if (!filter.search?.trim()) return
+    return window.api.onMstChanged(() => setMstVersion(version => version + 1))
+  }, [filter.search])
 
   const tableContainerRef = useRef<HTMLDivElement>(null)
 
@@ -140,7 +146,7 @@ export function RecordsView({
     return () => {
       cancelled = true
     }
-  }, [filter, dataVersion])
+  }, [filter, dataVersion, mstVersion, mode])
 
   const kpi = useMemo(() => {
     let activeCount = 0

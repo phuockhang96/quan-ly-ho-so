@@ -45,6 +45,11 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   startLookupQueue: module => ipcRenderer.invoke('lookups:startQueue', module),
   getLookupQueueStates: () => ipcRenderer.invoke('lookups:getQueueStates'),
   retryLookupQueue: module => ipcRenderer.invoke('lookups:retryQueue', module),
+  onMstChanged: callback => {
+    const listener = (_event: Electron.IpcRendererEvent, subjectKey: string): void => callback(subjectKey)
+    ipcRenderer.on('contracts:mstChanged', listener)
+    return () => ipcRenderer.removeListener('contracts:mstChanged', listener)
+  },
   onLookupQueueState: callback => {
     const listener = (_event: Electron.IpcRendererEvent, module: Parameters<typeof callback>[0], state: Parameters<typeof callback>[1]): void => callback(module, state)
     ipcRenderer.on('lookups:queueState', listener)

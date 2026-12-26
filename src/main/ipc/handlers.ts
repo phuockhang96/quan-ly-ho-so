@@ -36,6 +36,16 @@ export function registerIpcHandlers(
 ): { mailer: MailerCoordinator; lookupQueues: Record<LookupModule, MstQueueRunner<LookupDraft>> } {
   const repo = new RecordsRepository(appDb)
   const lookupRepo = new LookupRepository(appDb)
+  const saveLookupResult = (input: SaveLookupResultInput) => {
+    const saved = lookupRepo.saveResult(input)
+    if (saved.module === 'mst') {
+      const win = getMainWindow()
+      if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+        win.webContents.send('contracts:mstChanged', saved.subjectKey)
+      }
+    }
+    return saved
+  }
   const makeQueue = (module: LookupModule): MstQueueRunner<LookupDraft> => new MstQueueRunner<LookupDraft>({
     module,
     records: () => lookupRepo.list(module),
@@ -44,7 +54,7 @@ export function registerIpcHandlers(
       return workspaceManager.searchGuided({ module, subjectKey: key, subjectName: record.subjectName, birthDate: record.birthDate }, signal, progress)
     },
     inspect: (key, record) => workspaceManager.readLookupResult({ module, subjectKey: key, subjectName: record?.subjectName, birthDate: record?.birthDate }),
-    save: (id, draft) => { lookupRepo.saveResult(automatedLookupResult(lookupRepo.get(id), draft)) },
+    save: (id, draft) => { saveLookupResult(automatedLookupResult(lookupRepo.get(id), draft)) },
     retry: id => { lookupRepo.retry(id) },
     publish: state => {
       const win = getMainWindow()
@@ -248,7 +258,7 @@ export function registerIpcHandlers(
   ipcMain.handle('lookups:add', (_event, input: LookupSubjectInput) => lookupRepo.add(input))
   ipcMain.handle('lookups:saveResult', (_event, input: SaveLookupResultInput) => {
     assertLookupWritable(input.recordId)
-    return lookupRepo.saveResult(input)
+    return saveLookupResult(input)
   })
   ipcMain.handle('lookups:retry', (_event, recordId: number) => {
     assertLookupWritable(recordId)

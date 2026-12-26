@@ -67,6 +67,34 @@ export function CustomerDetailPanel({
     void loadDetail()
   }, [loadDetail, dataVersion])
 
+  // Refresh only the CC NEW field while an MST job is running in the background.
+  // Do not remount the detail panel or discard a draft note / Facebook link.
+  const currentCccd = detail?.activeContract.cccd
+  useEffect(() => {
+    let cancelled = false
+    const unsubscribe = window.api.onMstChanged(subjectKey => {
+      if (!currentCccd || currentCccd !== subjectKey) return
+      void window.api.getCustomerDetail(soHd).then(fresh => {
+        if (cancelled || !fresh) return
+        setDetail(previous => {
+          if (!previous || previous.activeContract.soHd !== soHd) return previous
+          const value = fresh.activeContract.bankData['CC NEW']
+          return {
+            ...previous,
+            activeContract: {
+              ...previous.activeContract,
+              bankData: { ...previous.activeContract.bankData, 'CC NEW': value }
+            },
+            contracts: previous.contracts.map(contract => contract.cccd === subjectKey
+              ? { ...contract, bankData: { ...contract.bankData, 'CC NEW': fresh.contracts.find(c => c.soHd === contract.soHd)?.bankData['CC NEW'] } }
+              : contract)
+          }
+        })
+      }).catch(() => {})
+    })
+    return () => { cancelled = true; unsubscribe() }
+  }, [soHd, currentCccd])
+
   const handleTogglePotential = async (): Promise<void> => {
     if (!detail) return
     setTogglingPotential(true)

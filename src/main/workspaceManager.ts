@@ -1,10 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { prepareLookup, readLookup, searchMst } from './lookups/pages'
 import extractZip from 'extract-zip'
 import { app, session, WebContentsView, type BrowserWindow, type Session } from 'electron'
 import type {
   EmbeddedWorkspaceId,
   EmbeddedWorkspaceState,
+  LookupDraft,
   LookupSubjectInput,
   OpenZaloWorkspaceResult,
   ZaloExtensionTool,
@@ -33,6 +35,7 @@ interface WorkspaceEntry {
 export class EmbeddedWorkspaceManager {
   private extension: Electron.Extension | null = null
   private extensionLoading: Promise<Electron.Extension> | null = null
+  private mstSearch: AbortController | null = null
   private entries = new Map<EmbeddedWorkspaceId, WorkspaceEntry>()
   private parentWindow: BrowserWindow | null = null
   private activeWorkspaceId: EmbeddedWorkspaceId | null = null
@@ -44,6 +47,7 @@ export class EmbeddedWorkspaceManager {
   ): Promise<void> {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
     const normalizedBounds = normalizeWorkspaceBounds(bounds)
+    if (validId !== 'masothue') this.stopMst()
     this.activeWorkspaceId = validId
     if (this.parentWindow !== parent) {
       this.disposeViews()
@@ -77,12 +81,14 @@ export class EmbeddedWorkspaceManager {
   public hide(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
     if (this.activeWorkspaceId !== validId) return
+    this.stopMst()
     this.activeWorkspaceId = null
     this.entries.get(validId)?.view.setVisible(false)
   }
 
   public async navigate(workspaceId: EmbeddedWorkspaceId, target: string): Promise<void> {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
+    if (validId === 'masothue') this.stopMst()
     const targetUrl = normalizeWorkspaceTargetUrl(validId, target)
     if (validId === 'zalo') await this.ensureExtensionLoaded()
     const { entry } = this.getOrCreateEntry(validId)
@@ -90,54 +96,41 @@ export class EmbeddedWorkspaceManager {
   }
 
   public async fillLookupForm(input: LookupSubjectInput): Promise<number> {
-    const workspaceId: EmbeddedWorkspaceId =
-      input.module === 'mst' ? 'masothue' : input.module
-    const config = WORKSPACE_CONFIGS[workspaceId]
-    const { entry } = this.getOrCreateEntry(workspaceId)
-    const contents = entry.view.webContents
-    if (contents.isDestroyed()) throw new Error('Trang tra cứu đã đóng.')
-    if (contents.isLoadingMainFrame()) {
-      await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          contents.removeListener('did-stop-loading', onStop)
-          reject(new Error('Trang tra cứu tải quá lâu.'))
-        }, 30000)
-        const onStop = (): void => {
-          clearTimeout(timeout)
-          resolve()
-        }
-        contents.once('did-stop-loading', onStop)
-      })
-    }
-    if (!isAllowedWorkspaceUrl(workspaceId, contents.getURL())) {
-      await this.loadTarget(workspaceId, entry, config.initialUrl)
-    }
+    const contents = this.lookupContents(input.module)
+    return prepareLookup(contents, input)
+  }
 
-    const key = JSON.stringify(input.subjectKey.trim())
-    const name = JSON.stringify(input.subjectName ?? '')
-    const birthDate = JSON.stringify(input.birthDate ?? '')
-    const fields = input.module === 'gdt'
-      ? [["input[name='mst'], #mst", key]]
-      : input.module === 'mst'
-        ? [["#search", key]]
-        : [["#txtHoTen", name], ["#txtNgaySinh", birthDate], ["#txtMaThe", key]]
-    const fieldsJson = JSON.stringify(fields)
-    const script = `(() => {
-      const fields = ${fieldsJson};
-      let filled = 0;
-      for (const [selector, value] of fields) {
-        const element = document.querySelector(selector);
-        if (!element) continue;
-        element.value = value;
-        element.dispatchEvent(new Event('input', { bubbles: true }));
-        element.dispatchEvent(new Event('change', { bubbles: true }));
-        filled++;
-      }
-      return filled;
-    })()`
-    const filled = await contents.executeJavaScript(script, true) as number
-    if (filled === 0) throw new Error('Không tìm thấy ô nhập trên trang. Hãy tải lại trang hoặc nhập thủ công.')
-    return filled
+  public async readLookupResult(input: LookupSubjectInput): Promise<LookupDraft> {
+    return readLookup(this.lookupContents(input.module), input)
+  }
+
+  public async searchMst(key: string): Promise<string> {
+    if (this.mstSearch) throw new Error('Đang tra cứu mã số thuế.')
+    const controller = new AbortController()
+    this.mstSearch = controller
+    try {
+      const result = await searchMst(this.lookupContents('mst'), key, controller.signal)
+      controller.signal.throwIfAborted()
+      return result
+    } finally {
+      this.mstSearch = null
+    }
+  }
+
+  public stopMst(): void {
+    this.mstSearch?.abort()
+  }
+
+  private lookupContents(module: LookupSubjectInput['module']): Electron.WebContents {
+    if (module !== 'mst' && module !== 'gdt' && module !== 'bhyt') {
+      throw new Error('Loại tra cứu không hợp lệ.')
+    }
+    const id = module === 'mst' ? 'masothue' : module
+    const contents = this.entries.get(id)?.view.webContents
+    if (this.activeWorkspaceId !== id || !contents || contents.isDestroyed()) {
+      throw new Error('Hãy mở trang tra cứu trước khi điền hồ sơ.')
+    }
+    return contents
   }
 
   public async openExtensionTool(tool: ZaloExtensionTool): Promise<OpenZaloWorkspaceResult> {
@@ -155,23 +148,27 @@ export class EmbeddedWorkspaceManager {
 
   public goBack(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
+    if (validId === 'masothue') this.stopMst()
     const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed() && contents.canGoBack()) contents.goBack()
   }
 
   public goForward(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
+    if (validId === 'masothue') this.stopMst()
     const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed() && contents.canGoForward()) contents.goForward()
   }
 
   public reload(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
+    if (validId === 'masothue') this.stopMst()
     const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed()) contents.reload()
   }
 
   public dispose(): void {
+    this.stopMst()
     this.activeWorkspaceId = null
     this.disposeViews()
     this.parentWindow = null

@@ -1,3 +1,5 @@
+import { lookupDate } from '@shared/lookupDates'
+import { readLegacyDatabase } from './legacyDatabase'
 import fs from 'node:fs'
 import path from 'node:path'
 import ExcelJS from 'exceljs'
@@ -38,6 +40,7 @@ function normalizeHeader(value: unknown): string {
 
 function normalizeStatus(value: unknown, hasResult: boolean): LookupStatus {
   const text = normalizeHeader(value)
+  if (text === 'wait' || text === 'cho' || text === 'chotracuu') return 'wait'
   if (text.includes('retry') || text.includes('loi') || text.includes('error')) return 'retry'
   if (hasResult || text.includes('done') || text.includes('hoanthanh')) return 'done'
   return 'wait'
@@ -64,7 +67,7 @@ function mapRecord(row: DbRow): LookupRecord {
     id: Number(row.id),
     module: String(row.module) as LookupModule,
     subjectKey: String(row.subject_key),
-    subjectName: asText(row.subject_name),
+    subjectName: row.module === 'gdt' ? asText(row.result_secondary) ?? asText(row.subject_name) : asText(row.subject_name),
     birthDate: asText(row.birth_date),
     resultPrimary: asText(row.result_primary),
     resultSecondary: asText(row.result_secondary),
@@ -151,24 +154,43 @@ function upsertImported(
   return 'added'
 }
 
-function cellValue(row: ExcelJS.Row, index: number): string | null {
-  return asText(row.getCell(index).text || row.getCell(index).value)
+function cellValue(row: ExcelJS.Row, index: number | null): string | null {
+  if (!index) return null
+  const cell = row.getCell(index)
+  const value = cell.type === ExcelJS.ValueType.Formula ? cell.result : cell.value
+  if (value instanceof Date) return lookupDate(value.toISOString().slice(0, 10))
+  if (typeof value === 'number' && /^0+$/.test(cell.numFmt)) {
+    return String(value).padStart(cell.numFmt.length, '0')
+  }
+  if (value == null || cell.type === ExcelJS.ValueType.Error) return null
+  return asText(cell.text || value)
+}
+
+function normalizeBirthDate(value: string | null): string | null {
+  if (!value) return null
+  if (/^\d{5}(?:\.\d+)?$/.test(value)) {
+    const date = new Date(Date.UTC(1899, 11, 30) + Number(value) * 86400000)
+    return lookupDate(date.toISOString().slice(0, 10))
+  }
+  return lookupDate(value)
 }
 
 function findHeader(headers: string[], choices: readonly string[]): number | null {
-  const normalizedChoices = choices.map(normalizeHeader)
-  const exactIndex = headers.findIndex((header) => normalizedChoices.includes(normalizeHeader(header)))
-  if (exactIndex >= 0) return exactIndex + 1
-  const partialIndex = headers.findIndex((header) =>
-    normalizedChoices.some((choice) => choice.length > 2 && normalizeHeader(header).includes(choice))
-  )
-  return partialIndex >= 0 ? partialIndex + 1 : null
+  for (const choice of choices) {
+    const index = headers.indexOf(normalizeHeader(choice))
+    if (index >= 0) return index + 1
+  }
+  return null
 }
 
 function moduleHeaders(module: LookupModule): string[] {
-  if (module === 'gdt') return ['input_mst', 'name', 'output_mst', 'extra_info', 'status', 'fetch_date']
-  if (module === 'mst') return ['id', 'ket_qua', 'fetch_date', 'status']
-  return ['ma_the', 'ho_ten', 'ngay_sinh', 'ket_qua_1', 'fetch_date', 'status']
+  if (module === 'gdt') return ['MST Đầu Vào', 'Tên Khách Hàng', 'MST Đầu Ra', 'Thông Tin Phụ', 'Trạng Thái', 'Ngày Lấy KQ']
+  if (module === 'mst') return ['Mã Khách Hàng', 'Kết Quả', 'Ngày Lấy KQ', 'Trạng Thái']
+  return ['Mã thẻ', 'Họ Tên', 'Ngày Sinh', 'Kết Quả', 'Ngày Lấy KQ', 'Trạng Thái']
+}
+
+function legacySheetName(module: LookupModule): string {
+  return module === 'gdt' ? 'Ket Qua GDT' : 'Sheet1'
 }
 
 export class LookupRepository {
@@ -176,8 +198,12 @@ export class LookupRepository {
 
   public list(module: LookupModule): LookupRecord[] {
     assertModule(module)
-    return queryAll(this.appDb, 'SELECT * FROM lookup_records WHERE module = ? ORDER BY id DESC', [module])
+    return queryAll(this.appDb, 'SELECT * FROM lookup_records WHERE module = ? ORDER BY id ASC', [module])
       .map(mapRecord)
+  }
+
+  public get(id: number): LookupRecord {
+    return getRecord(this.appDb, id)
   }
 
   public stats(module: LookupModule): LookupStats {
@@ -201,7 +227,9 @@ export class LookupRepository {
     const subjectKey = input.subjectKey.trim()
     if (!subjectKey) throw new Error('Mã tra cứu không được để trống.')
     this.appDb.runTransaction(() => {
-      upsertImported(this.appDb, { ...input, subjectKey }, {})
+      upsertImported(this.appDb, {
+        ...input, subjectKey, birthDate: normalizeBirthDate(input.birthDate ?? null)
+      }, {})
     })
     const row = queryOne(this.appDb,
       'SELECT * FROM lookup_records WHERE module = ? AND subject_key = ?',
@@ -229,8 +257,10 @@ export class LookupRepository {
       )
       this.appDb.raw.run(
         `UPDATE lookup_records SET result_primary = ?, result_secondary = ?, extra_info = ?,
+          subject_name = CASE WHEN module = 'gdt' THEN ? ELSE subject_name END,
           status = 'done', fetched_at = ? WHERE id = ?`,
-        [result, input.resultSecondary ?? null, input.extraInfo ?? null, fetchedAt, input.recordId]
+        [result, input.resultSecondary ?? null, input.extraInfo ?? null,
+          input.resultSecondary ?? null, fetchedAt, input.recordId]
       )
     })
     return getRecord(this.appDb, current.id)
@@ -265,64 +295,96 @@ export class LookupRepository {
 
   public async importXlsx(module: LookupModule, filePath: string): Promise<LookupImportResult> {
     assertModule(module)
-    const headerBytes = fs.readFileSync(filePath).subarray(0, 8).toString('ascii')
+    const bytes = await fs.promises.readFile(filePath)
+    const headerBytes = bytes.subarray(0, 8).toString('ascii')
     if (headerBytes.startsWith('SCDSA')) {
       throw new Error('Tệp này được bảo vệ bằng SCDSA. Hãy xuất thành XLSX đọc được trước khi nhập.')
     }
     const workbook = new ExcelJS.Workbook()
-    await workbook.xlsx.readFile(filePath)
+    await workbook.xlsx.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
     const sheet = workbook.worksheets[0]
     if (!sheet) throw new Error('Tệp Excel không có trang tính.')
     const headerRow = sheet.getRow(1)
     const headers: string[] = []
     for (let column = 1; column <= Math.max(headerRow.cellCount, sheet.columnCount); column++) {
-      headers.push(cellValue(headerRow, column) ?? '')
+      headers.push(normalizeHeader(cellValue(headerRow, column)))
     }
+    const column = (...labels: string[]): number | null => findHeader(headers, labels)
     const keyHeader = module === 'gdt'
-      ? findHeader(headers, ['input_mst', 'mst', 'ma so thue'])
+      ? column('input_mst', 'mst dau vao', 'mst', 'ma so thue', 'id') ?? 1
       : module === 'mst'
-        ? findHeader(headers, ['id', 'cccd', 'cmnd'])
-        : findHeader(headers, ['ma_the', 'ma the bhyt', 'ma bhyt'])
-    if (!keyHeader) throw new Error(`Không tìm thấy cột mã tra cứu cho module ${module.toUpperCase()}.`)
-    const nameHeader = findHeader(headers, ['name', 'ho_ten', 'ten nguoi tham gia'])
-    const birthHeader = findHeader(headers, ['ngay_sinh', 'ngay sinh'])
+        ? column('id', 'cccd', 'cmnd', 'ma_so', 'ma khach hang') ?? 1
+        : column('ma_the', 'ma the bhyt', 'ma bhyt', 'id', 'so the', 'so bhyt')
+    if (!keyHeader) throw new Error('Thiếu cột ID hoặc Mã thẻ trong bảng tính BHYT.')
+    const nameHeader = column('name', 'ho_ten', 'ten nguoi tham gia', 'ten khach hang', 'ten doanh nghiep')
+    const birthHeader = column('ngay_sinh', 'dob')
     const primaryHeader = module === 'gdt'
-      ? findHeader(headers, ['output_mst', 'mst dau ra', 'ket_qua'])
+      ? column('output_mst', 'mst dau ra', 'ket_qua', 'result')
       : module === 'mst'
-        ? findHeader(headers, ['ket_qua', 'ma so thue'])
-        : findHeader(headers, ['ket_qua_1', 'ket_qua', 'thong tin'])
-    const secondaryHeader = module === 'gdt' ? findHeader(headers, ['name', 'ten doanh nghiep']) : null
-    const extraHeader = findHeader(headers, ['extra_info', 'thong tin them'])
-    const statusHeader = findHeader(headers, ['status', 'trang thai'])
-    const dateHeader = findHeader(headers, ['fetch_date', 'ngay lay', 'ngay tra cuu'])
+        ? column('ket_qua', 'ma so thue', 'result')
+        : column('ket_qua_1', 'ket_qua', 'thong tin', 'result', 'ket qua lan 1')
+    const secondaryHeader = module === 'bhyt' ? column('ket_qua_2', 'ket qua lan 2') : null
+    const extraHeader = column('extra_info', 'thong tin them', 'thong tin phu')
+    const statusHeader = column('status', 'trang thai')
+    const dateHeader = column('fetch_date', 'ngay lay', 'ngay lay kq', 'ngay tra cuu')
     let added = 0
     let updated = 0
     let skipped = 0
     let totalRows = 0
+    this.appDb.createBackup()
     this.appDb.runTransaction(() => {
       for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
         const row = sheet.getRow(rowNumber)
         const key = cellValue(row, keyHeader)
-        if (!key) {
-          if (row.actualCellCount > 0) skipped++
+        if (!row.actualCellCount) continue
+        totalRows++
+        if (!key || key.toLowerCase() === 'nan') {
+          skipped++
           continue
         }
-        totalRows++
-        const resultPrimary = primaryHeader ? cellValue(row, primaryHeader) : null
-        const outcome = upsertImported(this.appDb, {
-          module,
-          subjectKey: key,
-          subjectName: nameHeader ? cellValue(row, nameHeader) : null,
-          birthDate: birthHeader ? cellValue(row, birthHeader) : null
-        }, {
-          resultPrimary,
-          resultSecondary: secondaryHeader ? cellValue(row, secondaryHeader) : null,
-          extraInfo: extraHeader ? cellValue(row, extraHeader) : null,
-          fetchedAt: dateHeader ? cellValue(row, dateHeader) : null,
-          status: normalizeStatus(statusHeader ? cellValue(row, statusHeader) : null, Boolean(resultPrimary))
-        })
-        if (outcome === 'added') added++
-        else updated++
+        const resultPrimary = cellValue(row, primaryHeader)
+        const fetchedAt = cellValue(row, dateHeader)
+        const status = normalizeStatus(cellValue(row, statusHeader), Boolean(resultPrimary && fetchedAt))
+        const existing = queryOne<{
+          id: number
+          result_primary: string | null
+          result_secondary: string | null
+        }>(this.appDb,
+        'SELECT id, result_primary, result_secondary FROM lookup_records WHERE module = ? AND subject_key = ?',
+        [module, key])
+        const subjectName = cellValue(row, nameHeader)
+        const birthDate = module === 'bhyt' ? normalizeBirthDate(cellValue(row, birthHeader)) : null
+        if (existing) {
+          if (module === 'gdt') {
+            skipped++
+            continue
+          }
+          const retryableOldResult = !existing.result_primary ||
+            /error|timeout|lỗi|captcha/i.test(existing.result_primary)
+          const incomingSecondary = cellValue(row, secondaryHeader)
+          if ((resultPrimary && retryableOldResult) || (incomingSecondary && !existing.result_secondary)) {
+            this.appDb.raw.run(
+              `UPDATE lookup_records SET
+                result_primary = CASE WHEN ? THEN ? ELSE result_primary END,
+                result_secondary = COALESCE(result_secondary, ?)
+               WHERE id = ?`,
+              [Boolean(resultPrimary && retryableOldResult) ? 1 : 0, resultPrimary,
+                incomingSecondary, Number(existing.id)]
+            )
+            updated++
+          } else skipped++
+          continue
+        }
+        this.appDb.raw.run(
+          `INSERT INTO lookup_records
+            (module, subject_key, subject_name, birth_date, result_primary, result_secondary,
+             extra_info, status, created_at, fetched_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [module, key, subjectName, birthDate, resultPrimary,
+            module === 'gdt' ? subjectName : cellValue(row, secondaryHeader),
+            cellValue(row, extraHeader), status, new Date().toISOString(), fetchedAt]
+        )
+        added++
       }
     })
     return { totalRows, added, updated, skipped }
@@ -332,47 +394,57 @@ export class LookupRepository {
     assertModule(module)
     const wasmPath = resolveSqlWasmPath()
     const SQL = await initSqlJs({ locateFile: () => wasmPath })
-    const bytes = fs.readFileSync(filePath)
-    const legacy = new SQL.Database(new Uint8Array(bytes))
-    const tableName = `${module}_records`
+    const bytes = await readLegacyDatabase(module, filePath)
+    const legacy = new SQL.Database(bytes)
     try {
-      const result = legacy.exec(`SELECT * FROM ${tableName}`)[0]
-      if (!result) throw new Error(`Không tìm thấy bảng ${tableName} trong database đã chọn.`)
-      const rows = result.values.map((values) => {
-        const row: Record<string, unknown> = {}
-        result.columns.forEach((column, index) => {
-          row[normalizeHeader(column)] = values[index]
-        })
-        return row
-      })
-      let added = 0
-      let updated = 0
-      let skipped = 0
+      // WCLK marks a combined transfer file. A standalone legacy DB only imports its own tab.
+      const combined = bytes.readUInt32BE(68) === 0x57434c4b
+      const modules: LookupModule[] = combined ? ['gdt', 'mst', 'bhyt'] : [module]
+      const counts: LookupImportResult = { totalRows: 0, added: 0, updated: 0, skipped: 0, modules }
+      this.appDb.createBackup()
       this.appDb.runTransaction(() => {
-        for (const row of rows) {
-          const key = asText(module === 'gdt' ? row.inputmst : module === 'mst' ? row.id : row.mathe)
-          if (!key) {
-            skipped++
-            continue
+        for (const source of modules) {
+          const table = source + '_records'
+          const exists = legacy.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", [table])
+          if (!exists.length) throw new Error('Không tìm thấy bảng dữ liệu của ' + source.toUpperCase() + '.')
+          const data = legacy.exec(`SELECT * FROM ${table} ORDER BY rowid`)[0]
+          if (!data) continue
+          const columns = data.columns.map(normalizeHeader)
+          const keyColumn = { gdt: 'inputmst', mst: 'id', bhyt: 'mathe' }[source]
+          if (!columns.includes(keyColumn)) throw new Error('Bảng ' + table + ' thiếu cột mã tra cứu.')
+          for (const values of data.values) {
+            counts.totalRows++
+            const row = Object.fromEntries(columns.map((col, i) => [col, values[i]]))
+            const key = asText(row[keyColumn])
+            if (!key) {
+              counts.skipped++
+              continue
+            }
+            const existing = queryOne(this.appDb,
+              'SELECT status, result_primary FROM lookup_records WHERE module = ? AND subject_key = ?',
+              [source, key])
+            if (existing && (existing.status === 'done' || existing.result_primary)) {
+              counts.skipped++
+              continue
+            }
+            const primary = asText(source === 'gdt' ? row.outputmst : source === 'mst' ? row.ketqua : row.ketqua1)
+            const outcome = upsertImported(this.appDb, {
+              module: source,
+              subjectKey: key,
+              subjectName: asText(source === 'gdt' ? row.name : row.hoten),
+              birthDate: source === 'bhyt' ? normalizeBirthDate(asText(row.ngaysinh)) : null
+            }, {
+              resultPrimary: primary,
+              resultSecondary: source === 'gdt' ? asText(row.name) : asText(row.ketqua2),
+              extraInfo: asText(row.extrainfo),
+              fetchedAt: asText(row.fetchdate),
+              status: normalizeStatus(row.status, Boolean(primary))
+            })
+            counts[outcome]++
           }
-          const primary = asText(module === 'gdt' ? row.outputmst : module === 'mst' ? row.ketqua : row.ketqua1)
-          const outcome = upsertImported(this.appDb, {
-            module,
-            subjectKey: key,
-            subjectName: asText(module === 'gdt' ? row.name : row.hoten),
-            birthDate: asText(row.ngaysinh)
-          }, {
-            resultPrimary: primary,
-            resultSecondary: module === 'gdt' ? asText(row.name) : null,
-            extraInfo: asText(row.extrainfo),
-            fetchedAt: asText(row.fetchdate),
-            status: normalizeStatus(row.status, Boolean(primary))
-          })
-          if (outcome === 'added') added++
-          else updated++
         }
       })
-      return { totalRows: rows.length, added, updated, skipped }
+      return counts
     } finally {
       legacy.close()
     }
@@ -381,25 +453,59 @@ export class LookupRepository {
   public async exportXlsx(module: LookupModule, filePath: string): Promise<number> {
     assertModule(module)
     const workbook = new ExcelJS.Workbook()
-    const sheet = workbook.addWorksheet(module.toUpperCase())
+    const sheet = workbook.addWorksheet(legacySheetName(module))
     const headers = moduleHeaders(module)
     sheet.addRow(headers).font = { bold: true }
     const records = this.list(module)
     for (const record of records) {
       let values: Array<string | null>
       if (module === 'gdt') {
-        values = [record.subjectKey, record.resultSecondary ?? record.subjectName, record.resultPrimary,
-          record.extraInfo, record.status, record.fetchedAt]
+        values = [record.subjectKey, record.subjectName ?? record.resultSecondary, record.resultPrimary,
+          record.extraInfo, record.status, lookupDate(record.fetchedAt)]
       } else if (module === 'mst') {
-        values = [record.subjectKey, record.resultPrimary, record.fetchedAt, record.status]
+        values = [record.subjectKey, record.resultPrimary, lookupDate(record.fetchedAt), record.status]
       } else {
         values = [record.subjectKey, record.subjectName, record.birthDate, record.resultPrimary,
-          record.fetchedAt, record.status]
+          lookupDate(record.fetchedAt), record.status]
       }
       sheet.addRow(values.map((value) => value ?? ''))
     }
-    sheet.columns.forEach((column) => { column.width = 22 })
+    sheet.columns.forEach((column) => {
+      column.width = 22
+      column.numFmt = '@'
+    })
+    if (module === 'gdt') {
+      const redFill = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FFFF9999' } }
+      const greenFill = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FF99FF99' } }
+      records.forEach((record, index) => {
+        const value = record.resultPrimary ?? ''
+        const fill = /^\d{12}$/.test(value) ? greenFill : /KHONG/i.test(value) ? redFill : null
+        if (fill) sheet.getRow(index + 2).eachCell((cell) => { cell.fill = fill })
+      })
+    }
     await workbook.xlsx.writeFile(path.resolve(filePath))
     return records.length
+  }
+
+  public async exportBHYTDifferences(filePath: string): Promise<{ compared: number; changed: number }> {
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet('Sheet1')
+    sheet.addRow(['ma_the', 'ho_ten', 'ngay_sinh', 'ket_qua_1', 'ket_qua_2']).font = { bold: true }
+    const records = this.list('bhyt').filter((record) =>
+      record.resultPrimary !== null && record.resultSecondary !== null
+    )
+    const changed = records.filter((record) => record.resultPrimary !== record.resultSecondary)
+    for (const record of changed) {
+      sheet.addRow([
+        record.subjectKey,
+        record.subjectName ?? '',
+        record.birthDate ?? '',
+        record.resultPrimary ?? '',
+        record.resultSecondary ?? ''
+      ])
+    }
+    sheet.columns.forEach((column) => { column.width = 24; column.numFmt = '@' })
+    await workbook.xlsx.writeFile(path.resolve(filePath))
+    return { compared: records.length, changed: changed.length }
   }
 }

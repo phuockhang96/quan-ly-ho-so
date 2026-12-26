@@ -48,4 +48,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" release-assets/*.exe \
             --repo "$GITHUB_REPOSITORY" \
             --title "Quan Ly Ho So $GITHUB_REF_NAME" \
-            --notes "Bản Quản Lý Hồ Sơ tích hợp hàng đợi tra cứu GDT, mã số thuế và BHYT. CAPTCHA được người dùng thao tác trực tiếp trên trang tra cứu."
+            --notes "Windows x64. Tra cứu GDT từng hồ sơ với bước xác nhận CAPTCHA trực tiếp trên trang. Hàng đợi MST, nhập dữ liệu SQLite và Excel, so sánh hai kết quả BHYT. Tự động tra cứu BHYT chưa có trong bản này."

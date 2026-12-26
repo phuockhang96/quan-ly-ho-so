@@ -219,10 +219,24 @@ export interface LookupStats {
 }
 
 export interface LookupImportResult {
+  modules?: LookupModule[]
   totalRows: number
   added: number
   updated: number
   skipped: number
+}
+
+export interface LookupDraft {
+  resultPrimary: string
+  resultSecondary?: string
+  extraInfo?: string
+}
+
+export interface LookupComparisonResult {
+  canceled: boolean
+  filePath?: string
+  compared?: number
+  changed?: number
 }
 
 export interface LookupSubjectInput {
@@ -313,6 +327,10 @@ export interface DesktopApi extends MailerApi {
   importLookupXlsx: (module: LookupModule) => Promise<LookupImportResult | null>
   importLookupDatabase: (module: LookupModule) => Promise<LookupImportResult | null>
   exportLookupXlsx: (module: LookupModule) => Promise<{ canceled: boolean; filePath?: string; rowCount?: number }>
+  compareBHYTResults: () => Promise<LookupComparisonResult>
   fillLookupForm: (input: LookupSubjectInput) => Promise<number>
+  readLookupResult: (input: LookupSubjectInput) => Promise<LookupDraft>
+  searchMst: (recordId: number) => Promise<LookupRecord>
+  stopMst: () => Promise<void>
   onWorkspaceState: (callback: (state: EmbeddedWorkspaceState) => void) => () => void
 }

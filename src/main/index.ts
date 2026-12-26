@@ -81,7 +81,7 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
   appDb = await AppDatabase.open(app.getPath('userData'))
-  mailerCoordinator = registerIpcHandlers(appDb, () => mainWindow)
+  mailerCoordinator = registerIpcHandlers(appDb, () => mainWindow, workspaceManager)
   createWindow()
 
   app.on('activate', () => {
@@ -98,6 +98,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  workspaceManager.stopMst()
   if (mailerCoordinator) {
     mailerCoordinator.shutdown()
     mailerCoordinator = null

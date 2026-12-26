@@ -14,6 +14,7 @@ import type {
 import type { AppDatabase } from '../db/database'
 import { RecordsRepository } from '../db/repository'
 import { LookupRepository } from '../lookups/repository'
+import type { EmbeddedWorkspaceManager } from '../workspaceManager'
 import { exportContractsToExcel } from '../import/exporter'
 import { importExcelBatch, inspectExcelFile } from '../import/importer'
 import { ImapBounceChecker } from '../mailer/bounceChecker'
@@ -27,7 +28,8 @@ import { FileCredentialVault, MailerConfigStore } from '../mailer/store'
 
 export function registerIpcHandlers(
   appDb: AppDatabase,
-  getMainWindow: () => BrowserWindow | null
+  getMainWindow: () => BrowserWindow | null,
+  workspaceManager: EmbeddedWorkspaceManager
 ): MailerCoordinator {
   const repo = new RecordsRepository(appDb)
   const lookupRepo = new LookupRepository(appDb)
@@ -221,6 +223,32 @@ export function registerIpcHandlers(
   ipcMain.handle('lookups:delete', (_event, recordId: number) => lookupRepo.delete(recordId))
   ipcMain.handle('lookups:history', (_event, recordId: number) => lookupRepo.history(recordId))
 
+  ipcMain.handle('lookups:readResult', (_event, input: LookupSubjectInput) =>
+    workspaceManager.readLookupResult(input)
+  )
+  ipcMain.handle('lookups:searchMst', async (_event, id: number) => {
+    const record = lookupRepo.get(id)
+    if (record.module !== 'mst' || record.status === 'done') {
+      throw new Error('Hồ sơ không nằm trong hàng đợi mã số thuế.')
+    }
+    const result = await workspaceManager.searchMst(record.subjectKey)
+    return lookupRepo.saveResult({ recordId: id, resultPrimary: result })
+  })
+  ipcMain.handle('lookups:stopMst', () => workspaceManager.stopMst())
+
+  ipcMain.handle('lookups:compareBHYT', async () => {
+    const win = getMainWindow()
+    const options = {
+      title: 'Xuất các kết quả BHYT khác nhau',
+      defaultPath: 'So_Sanh_Khac_Biet.xlsx',
+      filters: [{ name: 'Bảng tính Excel', extensions: ['xlsx'] }]
+    }
+    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    if (result.canceled || !result.filePath) return { canceled: true }
+    const comparison = await lookupRepo.exportBHYTDifferences(result.filePath)
+    return { canceled: false, filePath: result.filePath, ...comparison }
+  })
+
   ipcMain.handle('lookups:importXlsx', async (_event, module: LookupModule) => {
     const win = getMainWindow()
     const options = {
@@ -236,9 +264,9 @@ export function registerIpcHandlers(
   ipcMain.handle('lookups:importDatabase', async (_event, module: LookupModule) => {
     const win = getMainWindow()
     const options = {
-      title: 'Chọn database SQLite của ứng dụng cũ',
+      title: 'Chọn ZIP hoặc SQLite của ' + module.toUpperCase(),
       properties: ['openFile'] as Array<'openFile'>,
-      filters: [{ name: 'Database SQLite', extensions: ['db', 'sqlite', 'sqlite3'] }]
+      filters: [{ name: 'Dữ liệu cũ', extensions: ['zip', 'db', 'sqlite', 'sqlite3'] }]
     }
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     if (result.canceled || result.filePaths.length === 0) return null
@@ -249,7 +277,7 @@ export function registerIpcHandlers(
     const win = getMainWindow()
     const options = {
       title: 'Xuất kết quả tra cứu',
-      defaultPath: `ket-qua-${module}-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      defaultPath: { gdt: 'KET_QUA_GDT.xlsx', mst: 'KQID_Export.xlsx', bhyt: 'KETQUA_Export.xlsx' }[module],
       filters: [{ name: 'Bảng tính Excel', extensions: ['xlsx'] }]
     }
     const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)

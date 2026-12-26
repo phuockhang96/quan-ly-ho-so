@@ -139,7 +139,7 @@ export async function searchMst(
 ): Promise<string> {
   await prepareLookup(contents, { module: 'mst', subjectKey }, signal)
   signal.throwIfAborted()
-  const deadline = Date.now() + 15000
+  const deadline = Date.now() + 45000
   while (Date.now() < deadline) {
     await delay(400, undefined, { signal })
     if (contents.isLoadingMainFrame()) continue
@@ -147,5 +147,5 @@ export async function searchMst(
     if (status.state === 'ready') return status.draft.resultPrimary
     if (status.state === 'review') throw new Error(status.message)
   }
-  throw new Error('Chưa có kết quả sau 15 giây. Hãy kiểm tra trang trước khi tiếp tục.')
+  throw new Error('Chưa có kết quả sau 45 giây. Hãy kiểm tra kết nối và trang tra cứu trước khi thử lại.')
 }

@@ -33,6 +33,7 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   saveLookupResult: (input) => ipcRenderer.invoke('lookups:saveResult', input),
   retryLookupRecord: (recordId) => ipcRenderer.invoke('lookups:retry', recordId),
   deleteLookupRecord: (recordId) => ipcRenderer.invoke('lookups:delete', recordId),
+  clearLookupRecords: (module) => ipcRenderer.invoke('lookups:clear', module),
   getLookupHistory: (recordId) => ipcRenderer.invoke('lookups:history', recordId),
   downloadLookupTemplate: (module) => ipcRenderer.invoke('lookups:downloadTemplate', module),
   importLookupXlsx: (module) => ipcRenderer.invoke('lookups:importXlsx', module),

@@ -278,6 +278,25 @@ export class LookupRepository {
     this.appDb.save()
   }
 
+  public clear(module: LookupModule): number {
+    assertModule(module)
+    const total = Number(queryOne<{ total: number }>(
+      this.appDb,
+      'SELECT COUNT(*) AS total FROM lookup_records WHERE module = ?',
+      [module]
+    )?.total ?? 0)
+    if (!total) return 0
+    this.appDb.createBackup()
+    this.appDb.runTransaction(() => {
+      this.appDb.raw.run(
+        'DELETE FROM lookup_history WHERE record_id IN (SELECT id FROM lookup_records WHERE module = ?)',
+        [module]
+      )
+      this.appDb.raw.run('DELETE FROM lookup_records WHERE module = ?', [module])
+    })
+    return total
+  }
+
   public history(recordId: number): LookupHistoryRecord[] {
     getRecord(this.appDb, recordId)
     return queryAll(this.appDb, `SELECT id, record_id, attempt_no, result_primary,

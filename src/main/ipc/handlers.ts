@@ -221,6 +221,28 @@ export function registerIpcHandlers(
   )
   ipcMain.handle('lookups:retry', (_event, recordId: number) => lookupRepo.retry(recordId))
   ipcMain.handle('lookups:delete', (_event, recordId: number) => lookupRepo.delete(recordId))
+  ipcMain.handle('lookups:clear', async (_event, module: LookupModule) => {
+    if (module !== 'gdt' && module !== 'mst' && module !== 'bhyt') {
+      throw new Error('Loại tra cứu không hợp lệ.')
+    }
+    const total = lookupRepo.stats(module).total
+    if (!total) return { canceled: false, deleted: 0 }
+    const label = { gdt: 'GDT', mst: 'Mã số thuế', bhyt: 'BHYT' }[module]
+    const options = {
+      type: 'warning' as const,
+      title: 'Xóa toàn bộ danh sách ' + label,
+      message: 'Bạn có chắc muốn xóa ' + total + ' hồ sơ trong tab ' + label + '?',
+      detail: 'Lịch sử kết quả của các hồ sơ này cũng bị xóa. Ứng dụng sẽ tạo bản sao lưu trước khi xóa.',
+      buttons: ['Hủy', 'Xóa toàn bộ'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true
+    }
+    const win = getMainWindow()
+    const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
+    if (result.response !== 1) return { canceled: true, deleted: 0 }
+    return { canceled: false, deleted: lookupRepo.clear(module) }
+  })
   ipcMain.handle('lookups:history', (_event, recordId: number) => lookupRepo.history(recordId))
 
   ipcMain.handle('lookups:readResult', (_event, input: LookupSubjectInput) =>

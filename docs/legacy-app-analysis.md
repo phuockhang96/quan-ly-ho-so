@@ -14,6 +14,8 @@ Trong **Tra cứu GDT / MST / BHYT**, chọn công cụ rồi bấm **Nhập ZIP
 
 **Nhập Excel** đọc trang nhập liệu đầu tiên. Bấm **Tải mẫu Excel** trong mỗi tab để lưu mẫu có đúng tiêu đề cột. Tệp mẫu có thêm trang hướng dẫn và ví dụ riêng, ứng dụng chỉ đọc trang nhập liệu. Hãy giữ cột mã ở định dạng văn bản để giữ các số 0 ở đầu. Nếu tệp được bảo vệ bằng SCDSA, hãy dùng bản XLSX đã xuất từ ứng dụng gốc hoặc nhập cơ sở dữ liệu tương ứng.
 
+Trước khi nhập một danh sách mới, có thể bấm **Xóa toàn bộ danh sách** trong tab hiện tại. Ứng dụng hỏi xác nhận, tạo bản sao lưu rồi xóa hồ sơ và lịch sử của riêng tab đó.
+
 ## Tra cứu và lưu kết quả
 
 - **GDT** nhận MST hoặc ID. Chọn **Điền hồ sơ tiếp theo**, nhập CAPTCHA trên trang rồi gửi tra cứu. Ứng dụng tự theo dõi trang và mở kết quả trong biểu mẫu để kiểm tra. Chọn **Lưu và điền hồ sơ tiếp** để chuyển sang mã sau. Nếu có nhiều dòng kết quả, dùng **Nhập tay** để chọn đúng thông tin.

@@ -10,6 +10,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Trash2,
   X
 } from 'lucide-react'
 import type {
@@ -174,6 +175,25 @@ function LookupPanel({ module, onModule }: {
     try {
       const result = await window.api.downloadLookupTemplate(module)
       if (!result.canceled) setNotice('Đã lưu mẫu Excel ' + module.toUpperCase() + '.')
+    } catch (cause) {
+      setError(message(cause))
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  const clearList = async (): Promise<void> => {
+    setWorking(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const result = await window.api.clearLookupRecords(module)
+      if (result.canceled) return
+      setSelected(null)
+      await refresh()
+      setNotice(result.deleted
+        ? `Đã xóa ${result.deleted} hồ sơ và lịch sử trong tab ${moduleInfo.label}.`
+        : 'Danh sách đang trống.')
     } catch (cause) {
       setError(message(cause))
     } finally {
@@ -484,6 +504,10 @@ function LookupPanel({ module, onModule }: {
           </button>
           <button type="button" onClick={() => void refresh()} disabled={busy || loading} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted disabled:opacity-50">
             {loading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />} Làm mới
+          </button>
+          <button type="button" onClick={() => void clearList()} disabled={busy || !!selected || stats.total === 0}
+            className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-40">
+            <Trash2 className="h-3.5 w-3.5" /> Xóa toàn bộ danh sách
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">

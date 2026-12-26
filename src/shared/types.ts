@@ -329,6 +329,7 @@ export interface DesktopApi extends MailerApi {
   saveLookupResult: (input: SaveLookupResultInput) => Promise<LookupRecord>
   retryLookupRecord: (recordId: number) => Promise<LookupRecord>
   deleteLookupRecord: (recordId: number) => Promise<void>
+  clearLookupRecords: (module: LookupModule) => Promise<{ canceled: boolean; deleted: number }>
   getLookupHistory: (recordId: number) => Promise<LookupHistoryRecord[]>
   downloadLookupTemplate: (module: LookupModule) => Promise<{ canceled: boolean }>
   importLookupXlsx: (module: LookupModule) => Promise<LookupImportResult | null>

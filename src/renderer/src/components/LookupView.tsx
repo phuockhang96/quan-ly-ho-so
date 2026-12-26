@@ -26,8 +26,8 @@ import { lookupDate } from '@shared/lookupDates'
 import { EmbeddedWorkspaceView } from './EmbeddedWorkspaceView'
 
 const MODULES: ReadonlyArray<{ id: LookupModule; label: string; site: EmbeddedWorkspaceId }> = [
-  { id: 'gdt', label: 'GDT', site: 'gdt' },
   { id: 'mst', label: 'Mã số thuế', site: 'mstLookup' },
+  { id: 'gdt', label: 'GDT', site: 'gdt' },
   { id: 'bhyt', label: 'BHYT', site: 'bhyt' }
 ]
 
@@ -50,13 +50,13 @@ function statusLabel(status: LookupRecord['status']): string {
 interface LookupViewProps {
   module: LookupModule
   onModule: (value: LookupModule) => void
-  mstQueue: MstQueueState | null
+  queueState: MstQueueState | null
 }
 export function LookupView(props: LookupViewProps): ReactElement {
   return <LookupPanel key={props.module} {...props} />
 }
 
-function LookupPanel({ module, onModule, mstQueue }: LookupViewProps): ReactElement {
+function LookupPanel({ module, onModule, queueState }: LookupViewProps): ReactElement {
   const [records, setRecords] = useState<LookupRecord[]>([])
   const [stats, setStats] = useState<LookupStats>(EMPTY_STATS)
   const [loading, setLoading] = useState(true)
@@ -76,7 +76,7 @@ function LookupPanel({ module, onModule, mstQueue }: LookupViewProps): ReactElem
   const [siteVisible, setSiteVisible] = useState(module !== 'mst')
   const [selected, setSelected] = useState<LookupRecord | null>(null)
   const [next, setNext] = useState<LookupRecord | null>(null)
-  const state = module === 'mst' ? mstQueue : null
+  const state = queueState
   const running = state?.active === true
   const reviewing = running && state?.phase === 'review'
   const busy = working || (running && !reviewing) || !!next
@@ -115,7 +115,7 @@ function LookupPanel({ module, onModule, mstQueue }: LookupViewProps): ReactElem
   // Rehydrate queue rows on background events and when returning to this tab.
   // Unmounting the panel must never stop the main-process runner.
   useEffect(() => {
-    if (module === 'mst' && state?.revision) void refresh(true)
+    if (state?.revision) void refresh(true)
   }, [module, state?.revision, refresh])
   useEffect(() => {
     if (state?.phase === 'verification') setSiteVisible(true)
@@ -336,13 +336,13 @@ function LookupPanel({ module, onModule, mstQueue }: LookupViewProps): ReactElem
   }
 
   const runQueue = async (): Promise<void> => {
-    if (running || module !== 'mst' || !queue.length) return
+    if (running || !queue.length) return
     setWorking(true)
     setAdding(false)
     setError(null)
     setNotice(null)
     try {
-      await window.api.startMstQueue()
+      await window.api.startLookupQueue(module)
     } catch (cause) {
       setError(message(cause))
     } finally {
@@ -351,7 +351,7 @@ function LookupPanel({ module, onModule, mstQueue }: LookupViewProps): ReactElem
   }
 
   const stopQueue = (): void => {
-    void window.api.stopMst().catch((cause) => setError(message(cause)))
+    void window.api.stopLookupQueue(module).catch((cause) => setError(message(cause)))
   }
 
   const compareBHYT = async (): Promise<void> => {
@@ -379,9 +379,9 @@ function LookupPanel({ module, onModule, mstQueue }: LookupViewProps): ReactElem
           <div>
             <h2 className="font-heading text-lg font-semibold">Tra cứu hồ sơ</h2>
             <p className="text-xs text-muted-foreground">{
-              module === 'gdt' ? 'Điền mã, nhập CAPTCHA và gửi tra cứu trên trang thuế. App tự lấy kết quả.'
+              module === 'gdt' ? 'Tự điền, lưu và chuyển hồ sơ; chỉ cần xác minh trên trang GDT khi được yêu cầu.'
                 : module === 'mst' ? 'Chạy nền khi chuyển tab, tự thử lại cho tới khi hoàn tất danh sách.'
-                  : 'Tra cứu từng thẻ và so sánh hai lần tra cứu.'
+                  : 'Tự điền, lưu và chuyển hồ sơ BHYT; xác minh trực tiếp khi được yêu cầu.'
             }</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -399,15 +399,15 @@ function LookupPanel({ module, onModule, mstQueue }: LookupViewProps): ReactElem
             </button>
             {running ? (
               <button type="button" disabled={state?.phase === 'stopping'} onClick={stopQueue} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">Dừng tra cứu</button>
-            ) : !selected && (siteVisible || module === 'mst') && (
+            ) : !selected && (
               <button
                 type="button" disabled={busy || loading || queue.length === 0}
-                onClick={() => module === 'mst' ? void runQueue() : void fillForm(queue[0])}
+                onClick={() => void runQueue()}
                 className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-              >{module === 'mst' ? 'Chạy tự động' : 'Điền hồ sơ tiếp theo'}</button>
+              >Chạy tự động</button>
             )}
             {reviewing && <button type="button" disabled={working || !!selected || !!editing}
-              onClick={() => void window.api.retryMstQueue().catch(cause => setError(message(cause)))}
+              onClick={() => void window.api.retryLookupQueue(module).catch(cause => setError(message(cause)))}
               className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium">Thử lại hồ sơ cần kiểm tra</button>}
             {module === 'bhyt' && <button type="button" disabled={working} onClick={() => void compareBHYT()} className="rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50">So sánh lần 1/2</button>}
             <button type="button" disabled={busy || !!selected} onClick={() => setAdding((value) => !value)} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90">
@@ -548,7 +548,7 @@ function LookupPanel({ module, onModule, mstQueue }: LookupViewProps): ReactElem
           }
           active={!editing && !historyRecord}
           visible={siteVisible}
-          navigationLocked={running && state?.phase !== 'verification' && state?.phase !== 'review'}
+          navigationLocked={running && state?.phase !== 'review' && (module !== 'mst' || state?.phase !== 'verification')}
         />
 
       {editing && (

@@ -1,11 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { prepareLookup, readLookup, searchMst } from './lookups/pages'
+import { prepareLookup, readLookup, searchMst, searchGuidedLookup } from './lookups/pages'
+import type { QueueProgress } from './lookups/mstQueue'
 import extractZip from 'extract-zip'
 import { app, session, WebContentsView, type BrowserWindow, type Session } from 'electron'
 import type {
   EmbeddedWorkspaceId,
   EmbeddedWorkspaceState,
+  LookupDraft,
   LookupPageResult,
   LookupSubjectInput,
   OpenZaloWorkspaceResult,
@@ -35,7 +37,7 @@ interface WorkspaceEntry {
 export class EmbeddedWorkspaceManager {
   private extension: Electron.Extension | null = null
   private extensionLoading: Promise<Electron.Extension> | null = null
-  private mstSearch: AbortController | null = null
+  private searches = new Map<EmbeddedWorkspaceId, AbortController>()
   private entries = new Map<EmbeddedWorkspaceId, WorkspaceEntry>()
   private parentWindow: BrowserWindow | null = null
   private activeWorkspaceId: EmbeddedWorkspaceId | null = null
@@ -93,7 +95,7 @@ export class EmbeddedWorkspaceManager {
 
   public async navigate(workspaceId: EmbeddedWorkspaceId, target: string): Promise<void> {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
-    if (validId === 'mstLookup' && this.mstSearch) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
+    if (this.searches.has(validId)) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
     const targetUrl = normalizeWorkspaceTargetUrl(validId, target)
     if (validId === 'zalo') await this.ensureExtensionLoaded()
     const { entry } = this.getOrCreateEntry(validId)
@@ -109,25 +111,33 @@ export class EmbeddedWorkspaceManager {
     return readLookup(this.lookupContents(input.module), input)
   }
 
-  public async searchMst(key: string, signal: AbortSignal): Promise<string> {
-    if (this.mstSearch) throw new Error('Đang tra cứu mã số thuế.')
+  private async runLookup<T>(id: EmbeddedWorkspaceId, signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    if (this.searches.has(id)) throw new Error('Đang tra cứu trong tab này.')
     const controller = new AbortController()
-    this.mstSearch = controller
+    this.searches.set(id, controller)
     const abort = (): void => controller.abort()
     signal.addEventListener('abort', abort, { once: true })
     if (signal.aborted) controller.abort()
     try {
-      const result = await searchMst(this.lookupContents('mst'), key, controller.signal)
+      const result = await work(controller.signal)
       controller.signal.throwIfAborted()
       return result
     } finally {
       signal.removeEventListener('abort', abort)
-      this.mstSearch = null
+      this.searches.delete(id)
     }
   }
-
+  public searchMst(key: string, signal: AbortSignal): Promise<string> {
+    return this.runLookup('mstLookup', signal, active => searchMst(this.lookupContents('mst'), key, active))
+  }
+  public searchGuided(input: LookupSubjectInput & { module: 'gdt' | 'bhyt' }, signal: AbortSignal, progress: QueueProgress): Promise<LookupDraft> {
+    return this.runLookup(input.module, signal, active => searchGuidedLookup(this.lookupContents(input.module), input, active, progress))
+  }
   public stopMst(): void {
-    this.mstSearch?.abort()
+    this.searches.get('mstLookup')?.abort()
+  }
+  public stopLookups(): void {
+    for (const controller of this.searches.values()) controller.abort()
   }
 
   private lookupContents(module: LookupSubjectInput['module']): Electron.WebContents {
@@ -136,12 +146,12 @@ export class EmbeddedWorkspaceManager {
     }
     const id = module === 'mst' ? 'mstLookup' : module
     let entry = this.entries.get(id)
-    if (module === 'mst' && (!entry || entry.view.webContents.isDestroyed())) {
+    if (!entry || entry.view.webContents.isDestroyed()) {
       entry = this.getOrCreateEntry(id).entry
       entry.view.setVisible(false)
     }
     const contents = entry?.view.webContents
-    if ((module !== 'mst' && this.activeWorkspaceId !== id) || !contents || contents.isDestroyed()) {
+    if (!contents || contents.isDestroyed()) {
       throw new Error('Hãy mở trang tra cứu trước khi điền hồ sơ.')
     }
     return contents
@@ -162,27 +172,27 @@ export class EmbeddedWorkspaceManager {
 
   public goBack(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
-    if (validId === 'mstLookup' && this.mstSearch) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
+    if (this.searches.has(validId)) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
     const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed() && contents.canGoBack()) contents.goBack()
   }
 
   public goForward(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
-    if (validId === 'mstLookup' && this.mstSearch) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
+    if (this.searches.has(validId)) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
     const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed() && contents.canGoForward()) contents.goForward()
   }
 
   public reload(workspaceId: EmbeddedWorkspaceId): void {
     const validId = assertEmbeddedWorkspaceId(workspaceId)
-    if (validId === 'mstLookup' && this.mstSearch) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
+    if (this.searches.has(validId)) throw new Error('Hàng đợi đang tra cứu. Hãy đợi lượt hiện tại hoặc dừng hàng đợi.')
     const contents = this.entries.get(validId)?.view.webContents
     if (contents && !contents.isDestroyed()) contents.reload()
   }
 
   public dispose(): void {
-    this.stopMst()
+    this.stopLookups()
     this.activeWorkspaceId = null
     this.disposeViews()
     this.parentWindow = null
@@ -201,7 +211,7 @@ export class EmbeddedWorkspaceManager {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        backgroundThrottling: workspaceId !== 'mstLookup'
+        backgroundThrottling: !['mstLookup', 'gdt', 'bhyt'].includes(workspaceId)
       }
     })
     view.setVisible(false)

@@ -4,13 +4,13 @@ import { AppDatabase } from './db/database'
 import { registerIpcHandlers } from './ipc/handlers'
 import type { MailerCoordinator } from './mailer/mailerService'
 import type { MstQueueRunner } from './lookups/mstQueue'
-import type { EmbeddedWorkspaceId, LookupSubjectInput } from '@shared/types'
+import type { EmbeddedWorkspaceId, LookupDraft, LookupModule, LookupSubjectInput } from '@shared/types'
 import { EmbeddedWorkspaceManager } from './workspaceManager'
 
 let mainWindow: BrowserWindow | null = null
 let appDb: AppDatabase | null = null
 let mailerCoordinator: MailerCoordinator | null = null
-let mstQueue: MstQueueRunner | null = null
+let lookupQueues: Record<LookupModule, MstQueueRunner<LookupDraft>> | null = null
 const workspaceManager = new EmbeddedWorkspaceManager()
 
 ipcMain.handle('workspace:show', (_event, workspaceId: EmbeddedWorkspaceId, bounds) => {
@@ -42,9 +42,9 @@ ipcMain.handle('zalo:openExtensionTool', (_event, tool: 'dashboard' | 'settings'
   workspaceManager.openExtensionTool(tool)
 )
 ipcMain.handle('lookups:fillForm', (_event, input: LookupSubjectInput) => {
-  const state = mstQueue?.snapshot()
-  if (input.module === 'mst' && state?.active && state.phase !== 'review') {
-    throw new Error('Hàng đợi MST đang chạy tự động.')
+  const state = lookupQueues?.[input.module]?.snapshot()
+  if (state?.active && state.phase !== 'review') {
+    throw new Error('Hàng đợi đang chạy tự động.')
   }
   return workspaceManager.fillLookupForm(input)
 })
@@ -83,7 +83,7 @@ function createWindow(): void {
   }
 
   mainWindow.on('closed', () => {
-    mstQueue?.stop()
+    if (lookupQueues) Object.values(lookupQueues).forEach(queue => queue.stop())
     workspaceManager.dispose()
     mainWindow = null
   })
@@ -93,7 +93,7 @@ app.whenReady().then(async () => {
   appDb = await AppDatabase.open(app.getPath('userData'))
   const coordinators = registerIpcHandlers(appDb, () => mainWindow, workspaceManager)
   mailerCoordinator = coordinators.mailer
-  mstQueue = coordinators.mstQueue
+  lookupQueues = coordinators.lookupQueues
   createWindow()
 
   app.on('activate', () => {
@@ -110,8 +110,8 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
-  mstQueue?.stop()
-  workspaceManager.stopMst()
+  if (lookupQueues) Object.values(lookupQueues).forEach(queue => queue.stop())
+  workspaceManager.stopLookups()
   if (mailerCoordinator) {
     mailerCoordinator.shutdown()
     mailerCoordinator = null

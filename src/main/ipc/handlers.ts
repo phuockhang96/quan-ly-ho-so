@@ -6,6 +6,7 @@ import type { SaveMailAccountInput, SendMode } from '@shared/mailerTypes'
 import type {
   ContractFilter,
   CreateInteractionInput,
+  LookupDraft,
   LookupModule,
   LookupSubjectInput,
   SaveLookupResultInput,
@@ -15,6 +16,7 @@ import type { AppDatabase } from '../db/database'
 import { RecordsRepository } from '../db/repository'
 import { LookupRepository } from '../lookups/repository'
 import { MstQueueRunner } from '../lookups/mstQueue'
+import { automatedLookupResult } from '../lookups/lookupResult'
 import type { EmbeddedWorkspaceManager } from '../workspaceManager'
 import { exportContractsToExcel } from '../import/exporter'
 import { importExcelBatch, inspectExcelFile } from '../import/importer'
@@ -31,25 +33,32 @@ export function registerIpcHandlers(
   appDb: AppDatabase,
   getMainWindow: () => BrowserWindow | null,
   workspaceManager: EmbeddedWorkspaceManager
-): { mailer: MailerCoordinator; mstQueue: MstQueueRunner } {
+): { mailer: MailerCoordinator; lookupQueues: Record<LookupModule, MstQueueRunner<LookupDraft>> } {
   const repo = new RecordsRepository(appDb)
   const lookupRepo = new LookupRepository(appDb)
-  const mstQueue = new MstQueueRunner({
-    records: () => lookupRepo.list('mst'),
-    lookup: (key, signal) => workspaceManager.searchMst(key, signal),
-    inspect: key => workspaceManager.readLookupResult({ module: 'mst', subjectKey: key }),
-    save: (id, result) => { lookupRepo.saveResult({ recordId: id, resultPrimary: result }) },
+  const makeQueue = (module: LookupModule): MstQueueRunner<LookupDraft> => new MstQueueRunner<LookupDraft>({
+    module,
+    records: () => lookupRepo.list(module),
+    lookup: async (key, signal, record, progress) => {
+      if (module === 'mst') return { resultPrimary: await workspaceManager.searchMst(key, signal) }
+      return workspaceManager.searchGuided({ module, subjectKey: key, subjectName: record.subjectName, birthDate: record.birthDate }, signal, progress)
+    },
+    inspect: (key, record) => workspaceManager.readLookupResult({ module, subjectKey: key, subjectName: record?.subjectName, birthDate: record?.birthDate }),
+    save: (id, draft) => { lookupRepo.saveResult(automatedLookupResult(lookupRepo.get(id), draft)) },
     retry: id => { lookupRepo.retry(id) },
     publish: state => {
       const win = getMainWindow()
-      if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('lookups:mstQueueState', state)
+      if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('lookups:queueState', module, state)
     }
   })
-  const assertMstWritable = (recordId: number): void => {
-    const state = mstQueue.snapshot()
-    if (lookupRepo.get(recordId).module === 'mst' && state.active && state.phase !== 'review') {
-      throw new Error('Hàng đợi MST đang chạy; hãy đợi hoặc dừng trước khi sửa kết quả.')
-    }
+  const lookupQueues = { gdt: makeQueue('gdt'), mst: makeQueue('mst'), bhyt: makeQueue('bhyt') }
+  const queueFor = (module: LookupModule): MstQueueRunner<LookupDraft> => {
+    if (module !== 'gdt' && module !== 'mst' && module !== 'bhyt') throw new Error('Loại tra cứu không hợp lệ.')
+    return lookupQueues[module]
+  }
+  const assertLookupWritable = (recordId: number): void => {
+    const state = queueFor(lookupRepo.get(recordId).module).snapshot()
+    if (state.active && state.phase !== 'review') throw new Error('Hàng đợi đang chạy; hãy đợi hoặc dừng trước khi sửa kết quả.')
   }
 
   const mailerVault = new FileCredentialVault(appDb.userDataDir, safeStorage)
@@ -238,22 +247,22 @@ export function registerIpcHandlers(
   ipcMain.handle('lookups:stats', (_event, module: LookupModule) => lookupRepo.stats(module))
   ipcMain.handle('lookups:add', (_event, input: LookupSubjectInput) => lookupRepo.add(input))
   ipcMain.handle('lookups:saveResult', (_event, input: SaveLookupResultInput) => {
-    assertMstWritable(input.recordId)
+    assertLookupWritable(input.recordId)
     return lookupRepo.saveResult(input)
   })
   ipcMain.handle('lookups:retry', (_event, recordId: number) => {
-    assertMstWritable(recordId)
+    assertLookupWritable(recordId)
     return lookupRepo.retry(recordId)
   })
   ipcMain.handle('lookups:delete', (_event, recordId: number) => {
-    assertMstWritable(recordId)
+    assertLookupWritable(recordId)
     return lookupRepo.delete(recordId)
   })
   ipcMain.handle('lookups:clear', async (_event, module: LookupModule) => {
     if (module !== 'gdt' && module !== 'mst' && module !== 'bhyt') {
       throw new Error('Loại tra cứu không hợp lệ.')
     }
-    if (module === 'mst' && mstQueue.snapshot().active) throw new Error('Hãy dừng hàng đợi MST trước khi xóa danh sách.')
+    if (queueFor(module).snapshot().active) throw new Error('Hãy dừng hàng đợi trước khi xóa danh sách.')
     const total = lookupRepo.stats(module).total
     if (!total) return { canceled: false, deleted: 0 }
     const label = { gdt: 'GDT', mst: 'Mã số thuế', bhyt: 'BHYT' }[module]
@@ -270,7 +279,7 @@ export function registerIpcHandlers(
     const win = getMainWindow()
     const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
     if (result.response !== 1) return { canceled: true, deleted: 0 }
-    if (module === 'mst' && mstQueue.snapshot().active) throw new Error('Hãy dừng hàng đợi MST trước khi xóa danh sách.')
+    if (queueFor(module).snapshot().active) throw new Error('Hãy dừng hàng đợi trước khi xóa danh sách.')
     return { canceled: false, deleted: lookupRepo.clear(module) }
   })
   ipcMain.handle('lookups:history', (_event, recordId: number) => lookupRepo.history(recordId))
@@ -278,10 +287,14 @@ export function registerIpcHandlers(
   ipcMain.handle('lookups:readResult', (_event, input: LookupSubjectInput) =>
     workspaceManager.readLookupResult(input)
   )
-  ipcMain.handle('lookups:startMstQueue', () => mstQueue.start())
-  ipcMain.handle('lookups:getMstQueueState', () => mstQueue.snapshot())
-  ipcMain.handle('lookups:stopMst', () => mstQueue.stop())
-  ipcMain.handle('lookups:retryMstQueue', () => mstQueue.retryManual())
+  ipcMain.handle('lookups:startQueue', (_event, module: LookupModule) => queueFor(module).start())
+  ipcMain.handle('lookups:getQueueStates', () => ({
+    gdt: lookupQueues.gdt.snapshot(),
+    mst: lookupQueues.mst.snapshot(),
+    bhyt: lookupQueues.bhyt.snapshot()
+  }))
+  ipcMain.handle('lookups:stopQueue', (_event, module: LookupModule) => queueFor(module).stop())
+  ipcMain.handle('lookups:retryQueue', (_event, module: LookupModule) => queueFor(module).retryManual())
 
   ipcMain.handle('lookups:compareBHYT', async () => {
     const win = getMainWindow()
@@ -536,5 +549,5 @@ export function registerIpcHandlers(
     }
   })
 
-  return { mailer, mstQueue }
+  return { mailer, lookupQueues }
 }

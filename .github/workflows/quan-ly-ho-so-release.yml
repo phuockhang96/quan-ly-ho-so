@@ -50,4 +50,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" release-assets/*.exe \
             --repo "$GITHUB_REPOSITORY" \
             --title "Quan Ly Ho So $GITHUB_REF_NAME" \
-            --notes "Windows x64. Hàng đợi MST chạy nền tại tiến trình chính, không dừng khi đổi tab; tự thử lại lỗi tạm thời với thời gian chờ tăng dần, không mất kết quả đã lưu. Hỗ trợ xem tiến độ và dừng từ mọi tab; yêu cầu xác minh hoặc kết quả không rõ ràng được xử lý an toàn. Sửa tiêu đề bảng tra cứu chồng chữ khi cuộn."
+            --notes "Windows x64. Mặc định mở Mã số thuế, thứ tự tab MST → GDT → BHYT. GDT, MST và BHYT có hàng đợi chạy nền độc lập, tự điền hồ sơ, ghi kết quả và thử lại lỗi tạm thời; đổi tab không dừng tra cứu. GDT và BHYT giữ bước xác minh CAPTCHA chính thức trên trang rồi tự lưu và chuyển hồ sơ tiếp theo. Bảo toàn kết quả BHYT lần 1 để so sánh lần 2."

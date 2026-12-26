@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   views: [] as Array<{ options: any; webContents: any; visible: boolean }>,
-  search: vi.fn()
+  search: vi.fn(),
+  guided: vi.fn()
 }))
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -30,7 +31,8 @@ vi.mock('electron', async () => {
 vi.mock('./lookups/pages', () => ({
   prepareLookup: vi.fn(),
   readLookup: vi.fn(),
-  searchMst: mocks.search
+  searchMst: mocks.search,
+  searchGuidedLookup: mocks.guided
 }))
 import { EmbeddedWorkspaceManager } from './workspaceManager'
 
@@ -67,4 +69,34 @@ describe('MST lookup workspace lifecycle', () => {
     await expect(job).resolves.toBe('1234567890')
     manager.dispose()
   })
+  it('keeps GDT and BHYT searches alive independently while changing tabs', async () => {
+    mocks.views.length = 0
+    const manager = new EmbeddedWorkspaceManager()
+    const parent = {
+      isDestroyed: () => false, webContents: { send: vi.fn() },
+      contentView: { addChildView: vi.fn(), removeChildView: vi.fn() }
+    } as unknown as Electron.BrowserWindow
+    const bounds = {x:0,y:0,width:800,height:500}
+    await manager.show('gdt',parent,bounds)
+    const signals: AbortSignal[] = []
+    const finishes: Array<(result:{resultPrimary:string})=>void> = []
+    mocks.guided.mockImplementation((_contents,_input,signal) => {
+      signals.push(signal)
+      return new Promise(resolve=>finishes.push(resolve))
+    })
+    const first=manager.searchGuided({module:'gdt',subjectKey:'TEST-GDT'},new AbortController().signal,()=>{})
+    manager.hide('gdt')
+    await manager.show('bhyt',parent,bounds)
+    const second=manager.searchGuided({module:'bhyt',subjectKey:'TEST-BHYT',subjectName:'TEST',birthDate:'01/01/2000'},new AbortController().signal,()=>{})
+    manager.hide('bhyt');await manager.show('mstLookup',parent,bounds)
+    expect(signals).toHaveLength(2)
+    expect(signals.every(s=>!s.aborted)).toBe(true)
+    expect(mocks.views[0].options.webPreferences.backgroundThrottling).toBe(false)
+    expect(mocks.views[1].options.webPreferences.backgroundThrottling).toBe(false)
+    finishes[0]({resultPrimary:'GDT-RESULT'});finishes[1]({resultPrimary:'BHYT-RESULT'})
+    await expect(first).resolves.toEqual({resultPrimary:'GDT-RESULT'})
+    await expect(second).resolves.toEqual({resultPrimary:'BHYT-RESULT'})
+    manager.dispose()
+  })
+
 })

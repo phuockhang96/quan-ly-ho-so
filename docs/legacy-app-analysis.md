@@ -2,7 +2,7 @@
 
 ## Chuyển dữ liệu từ các công cụ cũ
 
-Trong **Tra cứu GDT / MST / BHYT**, chọn công cụ rồi bấm **Nhập ZIP / SQLite**. Có thể chọn trực tiếp gói cũ hoặc tệp cơ sở dữ liệu bên trong. Nếu đã có tệp chuyển dữ liệu tổng hợp của Quản Lý Hồ Sơ, chỉ cần chọn tệp đó một lần ở bất kỳ tab tra cứu nào. Thông báo sẽ liệt kê các tab vừa nhập.
+Trong **Tra cứu MST / GDT / BHYT**, chọn công cụ rồi bấm **Nhập ZIP / SQLite**. Có thể chọn trực tiếp gói cũ hoặc tệp cơ sở dữ liệu bên trong. Nếu đã có tệp chuyển dữ liệu tổng hợp của Quản Lý Hồ Sơ, chỉ cần chọn tệp đó một lần ở bất kỳ tab tra cứu nào. Thông báo sẽ liệt kê các tab vừa nhập.
 
 | Tab | Tệp đọc từ ZIP | Tệp kết quả mặc định |
 | --- | --- | --- |
@@ -20,12 +20,16 @@ Sau mỗi đợt nhập ở tab **Hồ sơ**, ứng dụng lọc CCCD có đúng
 
 ## Tra cứu và lưu kết quả
 
-- **GDT** nhận MST hoặc ID. Chọn **Điền hồ sơ tiếp theo**, nhập CAPTCHA trên trang rồi gửi tra cứu. Ứng dụng tự theo dõi trang và mở kết quả trong biểu mẫu để kiểm tra. Chọn **Lưu và điền hồ sơ tiếp** để chuyển sang mã sau. Nếu có nhiều dòng kết quả, dùng **Nhập tay** để chọn đúng thông tin.
-- **Mã số thuế** nhận ID, MA_SO, CMND hoặc CCCD. Trang web chạy ẩn trong tab này. Bấm **Chạy tự động** để xử lý hồ sơ chờ trước, sau đó đến hồ sơ thử lại. Khi gặp trang yêu cầu kiểm tra hoặc chưa xác định được kết quả, hàng đợi tạm dừng. Bấm **Dừng tra cứu** hoặc rời tab để dừng. Hàng đã lưu vẫn nằm trong lịch sử.
-- **BHYT** nhận mã thẻ, tên và ngày sinh, kể cả các cột ID, NAME và DOB. Có thể điền từng hồ sơ, xác nhận trên trang, lấy kết quả và lưu hai lần tra cứu. **So sánh lần 1/2** chỉ so sánh các hồ sơ có đủ hai kết quả và xuất những dòng khác nhau ra `So_Sanh_Khac_Biet.xlsx`. Bảng kết quả thông thường vẫn có sáu cột như bản cũ.
+Mặc định mở tab Mã số thuế trước, sau đó GDT, BHYT. Bấm **Chạy tự động** ở bất kỳ tab nào. Mỗi tab có một hàng đợi ở tiến trình chính: hồ sơ mới trước, hồ sơ thử lại sau; dữ liệu đã lưu giữ nguyên. Đổi tab hoặc mở phần khác trong app không dừng hàng đợi. Xem tiến độ và dừng riêng từng hàng đợi ngay thanh bên. Lỗi kết nối và timeout được thử lại có thời gian chờ tăng dần; kết quả mơ hồ phải được kiểm tra.
+
+- **GDT** nhận MST hoặc ID; CMND/CCCD 9 hoặc 12 chữ số được điền vào ô định danh của cổng GDT. App điền từng hồ sơ, chờ người dùng nhập mã xác nhận và bấm Tra cứu trên trang chính thức, tự đọc MST/tên/cơ quan/trạng thái, lưu và chuyển hồ sơ sau. Nhiều kết quả được đưa vào nhóm cần kiểm tra.
+- **Mã số thuế** chạy nền như trước: tra cứu, đối chiếu, tự lưu, tự thử lại khi lỗi tạm thời.
+- **BHYT** nhận mã thẻ hoặc mã định danh, họ tên và ngày sinh. App tự điền cả ba trường, chờ xác minh và gửi tra cứu chính thức, đọc và lưu kết quả, chuyển hồ sơ tiếp theo. Khi tra cứu lại hồ sơ đã có kết quả lần 1, giữ nguyên lần 1 và lưu vào lần 2. **So sánh lần 1/2** xuất những hồ sơ khác nhau ra `So_Sanh_Khac_Biet.xlsx`.
+
+GDT và BHYT có bước xác minh do cổng nhà nước yêu cầu. Ứng dụng không giải CAPTCHA, đọc mã/token hoặc bỏ qua xác minh; click trang xác minh để hoàn thành bước đó rồi hàng đợi tiếp tục. Nếu có API chính thức được cấp cho tổ chức, có thể tích hợp riêng theo tài liệu và phạm vi quyền truy cập.
 
 ## Phạm vi phục dựng
 
 Có thể đối chiếu cấu trúc SQLite, các tệp khởi chạy, Excel và bytecode Python 3.11 trong ba gói gốc. Mã dịch ngược của chương trình chính BHYT bị thiếu một số nhánh. Công cụ so sánh cũ dùng cột kết quả thứ hai nhưng bảng SQLite trong gói chỉ có cột thứ nhất. Bản tích hợp lưu thêm kết quả thứ hai cho tính năng so sánh.
 
-Phiên bản tích hợp dùng cửa sổ chính và cơ sở dữ liệu chung của Quản Lý Hồ Sơ. Bản này yêu cầu xác nhận CAPTCHA trực tiếp trên trang, chưa có tra cứu BHYT tự động và không chạy các chương trình nền, cấu hình VPN hoặc hồ sơ Chrome trong gói cũ.
+Phiên bản tích hợp dùng cửa sổ chính và cơ sở dữ liệu chung của Quản Lý Hồ Sơ. Bản này yêu cầu xác nhận CAPTCHA trực tiếp trên trang và chạy hàng đợi độc lập ở tiến trình chính; không chạy các chương trình nền, cấu hình VPN hoặc hồ sơ Chrome trong gói cũ.

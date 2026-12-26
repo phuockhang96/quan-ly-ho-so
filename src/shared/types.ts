@@ -238,7 +238,7 @@ export interface LookupDraft {
 }
 
 export type LookupPageResult =
-  | { state: 'waiting'; message?: string }
+  | { state: 'waiting'; message?: string; submitted?: boolean }
   | { state: 'review'; message: string; reason?: 'verification' | 'rate_limit' | 'ambiguous' }
   | { state: 'ready'; draft: LookupDraft }
 
@@ -355,10 +355,10 @@ export interface DesktopApi extends MailerApi {
   compareBHYTResults: () => Promise<LookupComparisonResult>
   fillLookupForm: (input: LookupSubjectInput) => Promise<number>
   readLookupResult: (input: LookupSubjectInput) => Promise<LookupPageResult>
-  startMstQueue: () => Promise<MstQueueState>
-  getMstQueueState: () => Promise<MstQueueState>
-  stopMst: () => Promise<void>
-  retryMstQueue: () => Promise<void>
-  onMstQueueState: (callback: (state: MstQueueState) => void) => () => void
+  startLookupQueue: (module: LookupModule) => Promise<MstQueueState>
+  getLookupQueueStates: () => Promise<Record<LookupModule, MstQueueState>>
+  stopLookupQueue: (module: LookupModule) => Promise<void>
+  retryLookupQueue: (module: LookupModule) => Promise<void>
+  onLookupQueueState: (callback: (module: LookupModule, state: MstQueueState) => void) => () => void
   onWorkspaceState: (callback: (state: EmbeddedWorkspaceState) => void) => () => void
 }

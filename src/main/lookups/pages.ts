@@ -1,8 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import type { LookupPageResult, LookupSubjectInput } from '@shared/types'
+import type { LookupDraft, LookupPageResult, LookupSubjectInput } from '@shared/types'
 import { WORKSPACE_CONFIGS } from '../workspacePolicy'
 import { mstPageScript } from './mstPage'
-import { MstLookupError } from './mstQueue'
+import { MstLookupError, type QueueProgress } from './mstQueue'
+import { guidedFields, guidedPageScript, guidedSubmitObserver } from './guidedPage'
 
 function site(module: LookupSubjectInput['module']): string {
   return WORKSPACE_CONFIGS[module === 'mst' ? 'mstLookup' : module].initialUrl
@@ -43,11 +44,10 @@ export async function prepareLookup(
 ): Promise<number> {
   const key = input.subjectKey.trim()
   if (!key) throw new Error('Thiếu mã tra cứu.')
-  const fields = input.module === 'gdt'
-    ? [['input[name="mst"], #mst', key]]
-    : input.module === 'mst'
-      ? [['#search', key]]
-      : [['#txtHoTen', input.subjectName ?? ''], ['#txtNgaySinh', input.birthDate ?? ''], ['#txtMaThe', key]]
+  if (input.module === 'bhyt' && (!input.subjectName?.trim() || !input.birthDate?.trim())) {
+    throw new MstLookupError('ambiguous', 'BHYT thiếu họ tên hoặc ngày sinh. Cần bổ sung thông tin chính xác.')
+  }
+  const fields = input.module === 'mst' ? [['#search', key]] : guidedFields(input)
 
   // Always begin with a fresh document, so previous results cannot belong to the new key.
   signal?.throwIfAborted()
@@ -61,11 +61,9 @@ export async function prepareLookup(
     signal?.removeEventListener('abort', stop)
   }
   signal?.throwIfAborted()
-  if (input.module === 'mst') {
-    const initial = await readLookup(contents, input)
-    if (initial.state === 'review') {
-      throw new MstLookupError(initial.reason ?? 'ambiguous', initial.message)
-    }
+  const initial = await readLookup(contents, input)
+  if (initial.state === 'review') {
+    throw new MstLookupError(initial.reason ?? 'ambiguous', initial.message)
   }
   const filled = await onPage<number>(contents, input.module, `
     const fields = ${JSON.stringify(fields)}
@@ -79,6 +77,7 @@ export async function prepareLookup(
     const first = document.querySelector('#captcha') || elements[0]
     first.scrollIntoView({ block: 'center' })
     first.focus()
+    ${input.module !== 'mst' ? guidedSubmitObserver(input.module) : ''}
     if (${JSON.stringify(input.module)} === 'mst') {
       const button = document.querySelector('button.btn-search-submit')
       if (!button || button.disabled) return 0
@@ -95,38 +94,8 @@ export async function readLookup(
   input: LookupSubjectInput
 ): Promise<LookupPageResult> {
   if (contents.isLoadingMainFrame()) return { state: 'waiting', message: 'Đang tải trang tra cứu…' }
-  const key = JSON.stringify(input.subjectKey.trim())
-  if (input.module === 'gdt') {
-    return onPage(contents, 'gdt', `
-      const value = document.querySelector('input[name="mst"], #mst')?.value.trim()
-      if (value !== ${key}) return { state: 'waiting', message: 'Trang đang tải kết quả cho hồ sơ mới.' }
-      const rows = Array.from(document.querySelectorAll('table.ta_border tr'))
-        .filter(row => row.getClientRects().length)
-        .map(row => Array.from(row.querySelectorAll('td'), td => td.innerText.trim()))
-      const matches = rows.filter(cells => cells.length >= 3 && /^[0-9][0-9-]+$/.test(cells[1]))
-      if (matches.length === 1) {
-        const [, resultPrimary, resultSecondary, agency, status] = matches[0]
-        return { state: 'ready', draft: { resultPrimary, resultSecondary, extraInfo: [agency, status].filter(Boolean).join(' | ') } }
-      }
-      if (matches.length > 1) return { state: 'review', message: 'Trang trả nhiều dòng kết quả. Hãy chọn kết quả phù hợp trên trang rồi thử đọc lại.' }
-      if (rows.some(cells => cells.join(' ').toLowerCase().includes('không tìm thấy người nộp thuế'))) {
-        return { state: 'review', message: 'Trang thuế không tìm thấy hồ sơ này.' }
-      }
-      const body = document.body?.innerText || ''
-      if (/mã xác nhận|ma xac nhan|captcha/i.test(body) && /sai|không đúng|khong dung|chính xác|chinh xac/i.test(body)) {
-        return { state: 'review', message: 'Trang báo mã xác nhận chưa đúng. Hãy kiểm tra lại mã trên trang.' }
-      }
-      return { state: 'waiting', message: 'Đang chờ bạn gửi biểu mẫu trên trang thuế…' }
-    `)
-  }
-  if (input.module === 'bhyt') {
-    return onPage(contents, 'bhyt', `
-      if (document.querySelector('#txtMaThe')?.value.trim() !== ${key}) return { state: 'waiting', message: 'Đang chờ trang tra cứu BHYT…' }
-      const el = document.querySelector('.ketqua-tracuu')
-      const text = el?.getClientRects().length ? el.innerText.trim() : ''
-      if (!text || /đang tra cứu|hệ thống đang bận|captcha|mã xác nhận/i.test(text)) return { state: 'waiting', message: 'Đang chờ kết quả BHYT…' }
-      return { state: 'ready', draft: { resultPrimary: text } }
-    `)
+  if (input.module !== 'mst') {
+    return onPage<LookupPageResult>(contents, input.module, guidedPageScript(input))
   }
   return onPage<LookupPageResult>(contents, 'mst', mstPageScript(input.subjectKey))
 }
@@ -157,4 +126,66 @@ export async function searchMst(
     if (status.state === 'review') throw new MstLookupError(status.reason ?? 'ambiguous', status.message)
   }
   throw new MstLookupError('transient', 'Trang chưa trả kết quả sau 45 giây; sẽ tự thử lại.')
+}
+
+
+/**
+ * GDT/BHYT use an official human verification step. Keep the prepared document
+ * alive while the user verifies and submits; automatically collect the result,
+ * then the queue prepares the next record. No CAPTCHA values are read or solved.
+ */
+export async function searchGuidedLookup(
+  contents: Electron.WebContents,
+  input: LookupSubjectInput & { module: 'gdt' | 'bhyt' },
+  signal: AbortSignal,
+  progress: QueueProgress
+): Promise<LookupDraft> {
+  await prepareLookup(contents, input, signal)
+  signal.throwIfAborted()
+  const label = input.module === 'gdt' ? 'GDT' : 'BHYT'
+  let submittedAt: number | null = null
+  const onNavigation = (_event: Electron.Event, _url: string, isInPlace: boolean, isMainFrame: boolean): void => {
+    if (isMainFrame && !isInPlace) submittedAt ??= Date.now()
+  }
+  contents.on('did-start-navigation', onNavigation)
+  try {
+    progress('verification', 'Đã điền hồ sơ ' + label + '. Hãy xác minh và bấm Tra cứu; app sẽ tự lưu và chuyển hồ sơ tiếp.')
+    while (!signal.aborted) {
+      await delay(750, undefined, { signal })
+      if (contents.isLoadingMainFrame()) {
+        submittedAt ??= Date.now()
+        if (Date.now() - submittedAt >= 60000) throw new MstLookupError('transient', 'Trang tải quá lâu; sẽ tự thử lại.')
+        progress('running', 'Đang tải kết quả ' + label + '…')
+        continue
+      }
+      let status: LookupPageResult
+      try {
+        status = await readLookup(contents, input)
+      } catch (cause) {
+        if (!contents.isDestroyed() && contents.isLoadingMainFrame()) continue
+        throw cause
+      }
+      signal.throwIfAborted()
+      if (status.state === 'ready') return status.draft
+      if (status.state === 'review') {
+        if (status.reason === 'verification') {
+          submittedAt = null
+          progress('verification', status.message)
+          continue
+        }
+        throw new MstLookupError(status.reason ?? 'ambiguous', status.message)
+      }
+      if (status.submitted) {
+        submittedAt ??= Date.now()
+        progress('running', 'Đang chờ kết quả ' + label + '…')
+      }
+      if (submittedAt !== null && Date.now() - submittedAt >= 60000) {
+        throw new MstLookupError('transient', 'Trang không trả kết quả sau khi gửi biểu mẫu; sẽ tự thử lại.')
+      }
+    }
+    signal.throwIfAborted()
+    throw new Error('Đã dừng tra cứu.')
+  } finally {
+    if (!contents.isDestroyed()) contents.removeListener('did-start-navigation', onNavigation)
+  }
 }

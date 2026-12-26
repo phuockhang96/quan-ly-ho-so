@@ -42,15 +42,15 @@ const api: DesktopApi & { getPathForFile: (file: File) => string } = {
   compareBHYTResults: () => ipcRenderer.invoke('lookups:compareBHYT'),
   fillLookupForm: (input) => ipcRenderer.invoke('lookups:fillForm', input),
   readLookupResult: (input) => ipcRenderer.invoke('lookups:readResult', input),
-  startMstQueue: () => ipcRenderer.invoke('lookups:startMstQueue'),
-  getMstQueueState: () => ipcRenderer.invoke('lookups:getMstQueueState'),
-  retryMstQueue: () => ipcRenderer.invoke('lookups:retryMstQueue'),
-  onMstQueueState: callback => {
-    const listener = (_event: Electron.IpcRendererEvent, state: Parameters<typeof callback>[0]): void => callback(state)
-    ipcRenderer.on('lookups:mstQueueState', listener)
-    return () => ipcRenderer.removeListener('lookups:mstQueueState', listener)
+  startLookupQueue: module => ipcRenderer.invoke('lookups:startQueue', module),
+  getLookupQueueStates: () => ipcRenderer.invoke('lookups:getQueueStates'),
+  retryLookupQueue: module => ipcRenderer.invoke('lookups:retryQueue', module),
+  onLookupQueueState: callback => {
+    const listener = (_event: Electron.IpcRendererEvent, module: Parameters<typeof callback>[0], state: Parameters<typeof callback>[1]): void => callback(module, state)
+    ipcRenderer.on('lookups:queueState', listener)
+    return () => ipcRenderer.removeListener('lookups:queueState', listener)
   },
-  stopMst: () => ipcRenderer.invoke('lookups:stopMst'),
+  stopLookupQueue: module => ipcRenderer.invoke('lookups:stopQueue', module),
   showWorkspace: (workspaceId, bounds) => ipcRenderer.invoke('workspace:show', workspaceId, bounds),
   resizeWorkspace: (workspaceId, bounds) => ipcRenderer.invoke('workspace:resize', workspaceId, bounds),
   hideWorkspace: (workspaceId) => ipcRenderer.invoke('workspace:hide', workspaceId),

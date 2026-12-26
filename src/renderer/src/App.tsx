@@ -29,7 +29,7 @@ const NAV_ITEMS: ReadonlyArray<{
 }> = [
   { id: 'records', label: 'Hồ sơ', icon: FolderKanban },
   { id: 'potential', label: 'Danh sách tiềm năng', icon: Star },
-  { id: 'lookups', label: 'Tra cứu GDT / MST / BHYT', icon: ClipboardList },
+  { id: 'lookups', label: 'Tra cứu MST / GDT / BHYT', icon: ClipboardList },
   { id: 'mailer', label: 'Gửi Email', icon: Mail },
   { id: 'zalo', label: 'Zalo CRM', icon: MessageCircle },
   { id: 'facebook', label: 'Facebook', icon: Globe },
@@ -44,18 +44,19 @@ export function App(): ReactElement {
   const [dataVersion, setDataVersion] = useState(0)
   const [potentialCount, setPotentialCount] = useState(0)
   const [appVersion, setAppVersion] = useState('1.2.4')
-  const [lookupModule, setLookupModule] = useState<LookupModule>('gdt')
-  const [mstQueue, setMstQueue] = useState<MstQueueState | null>(null)
-
+  const [lookupModule, setLookupModule] = useState<LookupModule>('mst')
+  const [lookupQueues, setLookupQueues] = useState<Partial<Record<LookupModule, MstQueueState>>>({})
   useEffect(() => {
-    const update = (next: MstQueueState): void => {
-      setMstQueue(previous => previous && previous.revision > next.revision ? previous : next)
+    const update = (module: LookupModule, next: MstQueueState): void => {
+      setLookupQueues(previous => previous[module] && previous[module]!.revision > next.revision
+        ? previous : { ...previous, [module]: next })
     }
-    const unsubscribe = window.api.onMstQueueState(update)
-    void window.api.getMstQueueState().then(update).catch(() => {})
+    const unsubscribe = window.api.onLookupQueueState(update)
+    void window.api.getLookupQueueStates().then(states => {
+      for (const module of ['mst', 'gdt', 'bhyt'] as const) update(module, states[module])
+    }).catch(() => {})
     return unsubscribe
   }, [])
-
 
   const bumpDataVersion = useCallback(() => {
     setDataVersion((v) => v + 1)
@@ -111,7 +112,7 @@ export function App(): ReactElement {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isActive = activeTab === item.id
@@ -153,22 +154,26 @@ export function App(): ReactElement {
           })}
         </nav>
 
-        {mstQueue && mstQueue.phase !== 'idle' && (
-          <div className="mx-3 mb-2 rounded-lg border border-border bg-muted p-2 text-xs" role="status">
-            <button type="button" className="w-full text-left font-semibold text-primary" onClick={() => {
-              setSelectedSoHd(null)
-              setLookupModule('mst')
-              setActiveTab('lookups')
-            }}>
-              {mstQueue.phase === 'verification' ? 'MST cần xác minh' : mstQueue.phase === 'review' ? 'MST cần kiểm tra' : mstQueue.active ? 'MST đang chạy nền' : mstQueue.phase === 'completed' ? 'MST đã hoàn tất' : 'Tiến độ MST'}
-            </button>
-            <p className="mt-1">Đã lưu {mstQueue.completed} · Còn {mstQueue.remaining}</p>
-            {mstQueue.active && (
-              <button type="button" className="mt-1 text-red-700 font-medium" disabled={mstQueue.phase === 'stopping'}
-                onClick={() => void window.api.stopMst().catch(() => {})}>Dừng MST</button>
-            )}
-          </div>
-        )}
+        <div className="mx-3 max-h-44 shrink-0 space-y-1 overflow-y-auto">
+          {(['mst', 'gdt', 'bhyt'] as const).map(module => {
+            const queue = lookupQueues[module]
+            if (!queue || queue.phase === 'idle') return null
+            const label = module.toUpperCase()
+            return (
+              <div key={module} className="flex items-center gap-2 rounded-lg border border-border bg-muted p-2 text-[11px]" role="status">
+                <button type="button" className="min-w-0 flex-1 text-left font-semibold text-primary" onClick={() => {
+                  setSelectedSoHd(null)
+                  setLookupModule(module)
+                  setActiveTab('lookups')
+                }}>
+                  {label} {queue.phase === 'verification' ? 'cần xác minh' : queue.phase === 'review' ? 'cần kiểm tra' : queue.active ? 'đang chạy nền' : queue.phase === 'completed' ? 'đã hoàn tất' : '• Tiến độ'}
+                  <span className="mt-0.5 block font-normal text-muted-foreground">Đã lưu {queue.completed} · Còn {queue.remaining}</span>
+                </button>
+                {queue.active && <button type="button" className="shrink-0 font-medium text-red-700" disabled={queue.phase === 'stopping'} onClick={() => void window.api.stopLookupQueue(module).catch(() => {})}>Dừng</button>}
+              </div>
+            )
+          })}
+        </div>
         <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
           <p className="font-medium text-foreground">Phiên bản {appVersion}</p>
           <p className="mt-0.5 leading-snug">Dữ liệu web lưu phiên đăng nhập riêng.</p>
@@ -205,7 +210,7 @@ export function App(): ReactElement {
 
         {activeTab === 'mailer' && <MailerView />}
 
-        {activeTab === 'lookups' && <LookupView module={lookupModule} onModule={setLookupModule} mstQueue={mstQueue} />}
+        {activeTab === 'lookups' && <LookupView module={lookupModule} onModule={setLookupModule} queueState={lookupQueues[lookupModule] ?? null} />}
 
         <div className={activeTab === 'zalo' ? 'flex min-h-0 flex-1' : 'hidden'}>
           <EmbeddedWorkspaceView

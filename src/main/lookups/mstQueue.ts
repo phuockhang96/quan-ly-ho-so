@@ -1,16 +1,18 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import type { LookupPageResult, LookupRecord, MstQueueState } from '@shared/types'
+import type { LookupModule, LookupPageResult, LookupRecord, MstQueueState } from '@shared/types'
 
 type Issue = 'transient' | 'verification' | 'rate_limit' | 'ambiguous'
 export class MstLookupError extends Error {
   constructor(readonly reason: Issue, message: string) { super(message) }
 }
 
-export interface MstQueueDependencies {
+export type QueueProgress = (phase: 'running' | 'verification', message: string) => void
+export interface MstQueueDependencies<T = string> {
+  module?: LookupModule
   records: () => LookupRecord[]
-  lookup: (key: string, signal: AbortSignal) => Promise<string>
-  inspect: (key: string) => Promise<LookupPageResult>
-  save: (id: number, result: string) => void
+  lookup: (key: string, signal: AbortSignal, record: LookupRecord, progress: QueueProgress) => Promise<T>
+  inspect: (key: string, record?: LookupRecord) => Promise<LookupPageResult>
+  save: (id: number, result: T) => void
   retry: (id: number) => void
   publish: (state: MstQueueState) => void
   now?: () => number
@@ -23,7 +25,7 @@ export const initialMstQueueState: MstQueueState = {
 }
 
 /** Owns the entire job in the main process, independent of the renderer or selected tab. */
-export class MstQueueRunner {
+export class MstQueueRunner<T = string> {
   private controller: AbortController | null = null
   private task: Promise<void> | null = null
   private state = { ...initialMstQueueState }
@@ -35,7 +37,7 @@ export class MstQueueRunner {
   private now: () => number
   private sleep: (ms: number, signal: AbortSignal) => Promise<void>
 
-  constructor(private readonly deps: MstQueueDependencies) {
+  constructor(private readonly deps: MstQueueDependencies<T>) {
     this.now = deps.now ?? Date.now
     this.sleep = deps.sleep ?? ((ms, signal) => delay(ms, undefined, { signal }))
   }
@@ -85,7 +87,7 @@ export class MstQueueRunner {
   async settled(): Promise<void> { await this.task }
 
   private pending(): LookupRecord[] {
-    return this.deps.records().filter(row => row.module === 'mst' && row.status !== 'done')
+    return this.deps.records().filter(row => row.module === (this.deps.module ?? 'mst') && row.status !== 'done')
   }
   private async loop(signal: AbortSignal): Promise<void> {
     while (!signal.aborted) {
@@ -116,9 +118,11 @@ export class MstQueueRunner {
         continue
       }
       this.update({ phase: 'running', message: 'Đang tra cứu ' + record.subjectKey, remaining: rows.length, currentKey: record.subjectKey, retryAt: null })
-      let result: string
+      let result: T
       try {
-        result = await this.deps.lookup(record.subjectKey, signal)
+        result = await this.deps.lookup(record.subjectKey, signal, record, (phase, message) => {
+          if (!signal.aborted && (this.state.phase !== phase || this.state.message !== message)) this.update({ phase, message })
+        })
       } catch (cause) {
         if (signal.aborted) return
         // Storage failures are deliberately outside this catch; only lookup failures are retried.
@@ -130,7 +134,7 @@ export class MstQueueRunner {
         this.attempts.set(record.id, attempt)
         this.failureStreak++
         if (reason === 'verification') {
-          await this.waitForVerification(record.subjectKey, signal)
+          await this.waitForVerification(record, signal)
           this.retryAt.set(record.id, this.now() + 2000)
         } else if (reason === 'ambiguous') {
           this.manual.add(record.id)
@@ -147,7 +151,7 @@ export class MstQueueRunner {
       }
       signal.throwIfAborted()
       // Do not overwrite a manual/other completed result or a record deleted while loading.
-      if (this.pending().some(row => row.id === record.id)) {
+      if (this.pending().some(row => row.id === record.id && row.subjectKey === record.subjectKey && row.subjectName === record.subjectName && row.birthDate === record.birthDate)) {
         this.deps.save(record.id, result)
         this.update({ completed: this.state.completed + 1, remaining: this.pending().length, message: 'Đã lưu kết quả. Đang tiếp tục…' })
       }
@@ -158,14 +162,14 @@ export class MstQueueRunner {
     }
   }
 
-  private async waitForVerification(key: string, signal: AbortSignal): Promise<void> {
-    this.update({ phase: 'verification', currentKey: key, retryAt: null, message: 'Website yêu cầu xác minh. Mở trang MST và xác minh trực tiếp; hàng đợi tự tiếp tục khi trang đã sẵn sàng.' })
+  private async waitForVerification(record: LookupRecord, signal: AbortSignal): Promise<void> {
+    this.update({ phase: 'verification', currentKey: record.subjectKey, retryAt: null, message: 'Website yêu cầu xác minh. Mở trang tra cứu và xác minh trực tiếp; hàng đợi tự tiếp tục khi trang đã sẵn sàng.' })
     let clearChecks = 0
     // Inspect the existing document only. Never automate or bypass the challenge.
     while (!signal.aborted) {
       await this.sleep(3000, signal)
       try {
-        const result = await this.deps.inspect(key)
+        const result = await this.deps.inspect(record.subjectKey, record)
         if (result.state === 'review' && result.reason === 'verification') {
           clearChecks = 0
           continue

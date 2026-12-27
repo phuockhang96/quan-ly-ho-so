@@ -134,8 +134,9 @@ export class MstQueueRunner<T = string> {
         const attempt = (this.attempts.get(record.id) ?? 0) + 1
         this.attempts.set(record.id, attempt)
         const detail = cause instanceof Error ? cause.message : 'Lỗi tra cứu chưa xác định.'
-        this.deps.retry(record.id, reason === 'transient' && attempt >= 3
-          ? 'Đã thử 3 lần: ' + detail + ' Hãy kiểm tra trang hoặc nhập kết quả đúng.'
+        const needsReview = reason === 'ambiguous' || (reason === 'transient' && attempt >= 3)
+        this.deps.retry(record.id, needsReview
+          ? 'Cần kiểm tra: ' + (reason === 'transient' ? 'Đã thử 3 lần. ' : '') + detail
           : detail)
         if (reason === 'verification') {
           await this.waitForVerification(record, signal)

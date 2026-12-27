@@ -13,6 +13,7 @@ function fixture(keys: string[], lookup: (key: string, attempt: number, signal: 
   }))
   const calls: {key:string; at:number}[] = []
   const attempts = new Map<string, number>()
+  const reasons = new Map<number, string>()
   const states: MstQueueState[] = []
   const runner = new MstQueueRunner({
     records: () => rows.map(row => ({ ...row })),
@@ -24,12 +25,12 @@ function fixture(keys: string[], lookup: (key: string, attempt: number, signal: 
     },
     inspect: options.inspect ?? (async () => ({ state: 'waiting' })),
     save: (id, result) => { const row = rows.find(r => r.id === id)!; row.status = 'done'; row.resultPrimary = result },
-    retry: id => { rows.find(r => r.id === id)!.status = 'retry' },
+    retry: (id, reason) => { rows.find(r => r.id === id)!.status = 'retry'; reasons.set(id, reason ?? '') },
     publish: state => { states.push(state); options.changed?.(state,rows,runner) },
     now: () => now,
     sleep: async (ms, signal) => { signal.throwIfAborted(); now += ms; await Promise.resolve() }
   })
-  return { runner, rows, calls, states }
+  return { runner, rows, calls, states, reasons }
 }
 const timeout = () => new MstLookupError('transient','timeout')
 describe('main-process MST queue', () => {
@@ -69,6 +70,7 @@ describe('main-process MST queue', () => {
     expect(f.calls.map(c => c.key)).toEqual(['A','B','A','A'])
     expect(f.rows[1].status).toBe('done')
     expect(f.rows[0].status).toBe('retry')
+    expect(f.reasons.get(1)).toContain('Cần kiểm tra: Đã thử 3 lần.')
     f.runner.stop()
     await f.runner.settled()
   })

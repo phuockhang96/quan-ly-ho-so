@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { LookupDraft, LookupPageResult, LookupSubjectInput } from '@shared/types'
 import { WORKSPACE_CONFIGS } from '../workspacePolicy'
-import { mstPageScript } from './mstPage'
+import { MST_UNPARSED_RESULT_MESSAGE, mstPageScript } from './mstPage'
 import { MstLookupError, type QueueProgress } from './mstQueue'
 import { guidedFields, guidedPageScript, guidedSubmitObserver } from './guidedPage'
 
@@ -108,6 +108,7 @@ export async function searchMst(
   await prepareLookup(contents, { module: 'mst', subjectKey }, signal)
   signal.throwIfAborted()
   const deadline = Date.now() + 45000
+  let unparsedSince: number | null = null
   while (Date.now() < deadline) {
     await delay(400, undefined, { signal })
     if (contents.isLoadingMainFrame()) continue
@@ -124,6 +125,14 @@ export async function searchMst(
     signal.throwIfAborted()
     if (status.state === 'ready') return status.draft.resultPrimary
     if (status.state === 'review') throw new MstLookupError(status.reason ?? 'ambiguous', status.message)
+    if (status.message === MST_UNPARSED_RESULT_MESSAGE) {
+      unparsedSince ??= Date.now()
+      if (Date.now() - unparsedSince >= 15000) {
+        throw new MstLookupError('ambiguous', 'Trang tìm kiếm đã tải nhưng không xác định được kết quả. Hãy mở trang và kiểm tra hồ sơ này.')
+      }
+    } else {
+      unparsedSince = null
+    }
   }
   throw new MstLookupError('transient', 'Trang chưa trả kết quả sau 45 giây; sẽ tự thử lại.')
 }

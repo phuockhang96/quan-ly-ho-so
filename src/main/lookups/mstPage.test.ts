@@ -1,12 +1,12 @@
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import type { LookupPageResult } from '@shared/types'
-import { mstPageScript } from './mstPage'
+import { MST_UNPARSED_RESULT_MESSAGE, mstPageScript } from './mstPage'
 
 const key = '000000001'
 const searchUrl = 'https://masothue.com/Search/?q=' + key
 
-type Options = { url?: string; title?: string; body?: string; entered?: string; modal?: string; ids?: string[]; hidden?: string[] }
+type Options = { url?: string; title?: string; body?: string; fullText?: string; entered?: string; modal?: string; ids?: string[]; hidden?: string[] }
 function inspect(options: Options = {}): LookupPageResult {
   const element = (innerText: string, isVisible = true) => ({
     innerText, textContent: innerText, getClientRects: () => isVisible ? [1] : [], querySelector: () => null
@@ -17,7 +17,7 @@ function inspect(options: Options = {}): LookupPageResult {
   const document = {
     title: options.title ?? 'Tra cứu chứng minh thư - MaSoThue',
     readyState: 'complete',
-    body: { innerText: options.body ?? '' },
+    body: { innerText: options.body ?? '', textContent: options.fullText ?? options.body ?? '' },
     querySelector: (selector: string) => selector === '#search' ? { value: options.entered ?? '' } : modal,
     querySelectorAll: () => [...(options.ids ?? []).map(id => element(id)), ...(options.hidden ?? []).map(id => element(id, false))]
   }
@@ -30,6 +30,8 @@ function inspect(options: Options = {}): LookupPageResult {
 describe('MST result page', () => {
   it('keeps a blank /Search/ result pending rather than recording a false no-result', () => {
     expect(inspect()).toMatchObject({ state: 'waiting' })
+    expect(inspect({ body: 'Tra cứu chứng minh thư' }))
+      .toMatchObject({ state: 'waiting', message: MST_UNPARSED_RESULT_MESSAGE })
   })
   it('recognizes explicit no-result on the matching search URL or modal', () => {
     expect(inspect({ body: 'Không tìm thấy kết quả tra cứu.' })).toEqual({ state: 'ready', draft: { resultPrimary: 'KHÔNG CÓ KẾT QUẢ' } })
@@ -52,6 +54,12 @@ describe('MST result page', () => {
       .toMatchObject({ state: 'review', reason: 'ambiguous' })
     expect(inspect({ body: 'Nguyễn A\n# Mã số thuế: 1201602077' }))
       .toEqual({ state: 'ready', draft: { resultPrimary: '1201602077' } })
+  })
+  it('reads cards below the rendered viewport from DOM text', () => {
+    expect(inspect({ body: 'Tra cứu chứng minh thư', fullText: 'Tra cứu chứng minh thư\n# Mã số thuế: 1201602077' }))
+      .toEqual({ state: 'ready', draft: { resultPrimary: '1201602077' } })
+    expect(inspect({ body: '', fullText: '# Mã số thuế: 1201628928\n# Mã số thuế cá nhân: 1201602077' }))
+      .toMatchObject({ state: 'review', reason: 'ambiguous' })
   })
   it('preserves a branch suffix in a verified detail page; ignores blank details', () => {
     const url = 'https://masothue.com/1234567890-001-test'

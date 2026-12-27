@@ -1,12 +1,16 @@
 // The search site has two result layouts (list and detail) plus a modal.
 // Evaluate only the current search, never tax IDs shown on the landing page.
+export const MST_UNPARSED_RESULT_MESSAGE = 'Trang đã tải nhưng chưa có kết quả rõ ràng…'
 export function mstPageScript(subjectKey: string): string {
-  return `const key = ${JSON.stringify(subjectKey.trim())};` + String.raw`
+  return `const key = ${JSON.stringify(subjectKey.trim())}; const unparsedMessage = ${JSON.stringify(MST_UNPARSED_RESULT_MESSAGE)};` + String.raw`
     const waiting = (message) => ({ state: 'waiting', message });
     const review = (message, reason) => ({ state: 'review', message, reason });
     const ready = (resultPrimary) => ({ state: 'ready', draft: { resultPrimary } });
     const visible = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
     const body = document.body?.innerText || '';
+    // innerText may omit cards below a content-visibility viewport while this
+    // WebContentsView is hidden. textContent still contains those DOM nodes.
+    const fullText = body + '\n' + (document.body?.textContent || '');
     const title = document.title || '';
     const path = location.pathname;
     const query = new URLSearchParams(location.search).get('q')?.trim();
@@ -33,7 +37,7 @@ export function mstPageScript(subjectKey: string): string {
     }
     // Detail URLs may have a branch suffix. Never use a bare URL on a blank page.
     const detailId = path.match(/^\/(\d{9,14}(?:-\d{3})?)(?:-|\/|$)/)?.[1];
-    if (detailId && /masothue|mã số thuế/i.test(title) && body.includes(detailId)) {
+    if (detailId && /masothue|mã số thuế/i.test(title) && fullText.includes(detailId)) {
       return ready(detailId);
     }
     if (!isSearch) return waiting('Đang chờ trang kết quả Mã số thuế…');
@@ -46,11 +50,11 @@ export function mstPageScript(subjectKey: string): string {
     }).filter(Boolean);
     // Search also renders result cards without itemprop/taxID fields. Their
     // visible "Mã số thuế: <number>" labels are part of the current query only.
-    const labelledIds = Array.from(body.matchAll(/Mã số thuế(?: cá nhân)?\s*[:：#]\s*(\d{9,14}(?:-\d{3})?)(?!\d)/gi), match => match[1]);
+    const labelledIds = Array.from(fullText.matchAll(/Mã số thuế(?: cá nhân)?\s*[:：#]\s*(\d{9,14}(?:-\d{3})?)(?!\d)/gi), match => match[1]);
     const ids = [...new Set([...fieldIds, ...labelledIds])];
     if (ids.length > 1) return review('Trang trả nhiều mã số thuế (' + ids.slice(0, 5).join(', ') + '). Hãy kiểm tra và chọn đúng khách hàng.', 'ambiguous');
     if (ids.length === 1) return ready(ids[0]);
     if (noResult.test(body)) return ready('KHÔNG CÓ KẾT QUẢ');
-    return waiting(body.trim() ? 'Đang chờ kết quả Mã số thuế…' : 'Trang tra cứu chưa trả nội dung…');
+    return waiting(fullText.trim() ? unparsedMessage : 'Trang tra cứu chưa trả nội dung…');
   `
 }
